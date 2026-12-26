@@ -4,9 +4,9 @@
  *    thu gọn/bung từng mảng/nhóm, LƯU trạng thái + mục đang xem (localStorage) để mở lại đúng như cũ;
  *  - ô tìm kiếm lọc toàn cây (tự bung nhóm có kết quả, không ghi đè trạng thái đã lưu);
  *  - định tuyến hash: #<stackId> (mảng IP, giữ tương thích), #t/<frameId>, #lab/<labId>, #quiz/<chủ đề>, #calc, #sim/<kịch bản>, #line/<chuỗi>,
- *    #conn/<pinout|cable|convert>;
+ *    #conn/<pinout|cable|convert>, #prot/<scheme|compare>;
  *  - giao diện sáng/tối, nút menu trên di động.
- * Các mảng đăng ký view: window.IPView, window.TransView, window.MuxLab, window.QuizView, window.CalcView, window.MapSimView, window.LineView, window.ConnView — mỗi view có init/show/hide.
+ * Các mảng đăng ký view: window.IPView, window.TransView, window.MuxLab, window.QuizView, window.CalcView, window.MapSimView, window.LineView, window.ConnView, window.ProtView — mỗi view có init/show/hide.
  */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
     otn: { name: 'OTN', hint: 'Mạng truyền tải quang (OTUk/ODUk)', order: 3 },
     flexe: { name: 'FlexE', hint: 'Flexible Ethernet (OIF FlexE IA): instance 100G, khe lịch 5G', order: 4 }
   };
-  var CONTAINER = { ip: 'view-ip', t: 'view-t', lab: 'view-lab', quiz: 'view-quiz', calc: 'view-calc', sim: 'view-sim', line: 'view-line', conn: 'view-conn' };
+  var CONTAINER = { ip: 'view-ip', t: 'view-t', lab: 'view-lab', quiz: 'view-quiz', calc: 'view-calc', sim: 'view-sim', line: 'view-line', conn: 'view-conn', prot: 'view-prot' };
   var APP_NAME = 'Frame Structure';
 
   var nav = { domains: [], items: {}, route: null, query: '', store: { open: {}, last: null, scroll: 0 }, theme: 'auto' };
@@ -43,10 +43,12 @@
     var s = decodeURIComponent(String(h || '').replace(/^#/, ''));
     if (!s) return null;
     if (s === 'calc') return { view: 'calc', id: 'calc' };
-    var m = /^(t|lab|quiz|sim|line|conn)\/(.+)$/.exec(s);
+    var m = /^(t|lab|quiz|sim|line|conn|prot)\/(.+)$/.exec(s);
+    // #prot/<scheme>/zoom: mở thẳng màn phóng to sơ đồ (GD14g)
+    if (m && m[1] === 'prot' && /\/zoom$/.test(m[2])) return { view: 'prot', id: m[2].replace(/\/zoom$/, ''), sub: 'zoom' };
     return m ? { view: m[1], id: m[2] } : { view: 'ip', id: s };
   }
-  function hashOf(r) { if (r.view === 'calc') return '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/'); }
+  function hashOf(r) { if (r.view === 'calc') return '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/') + (r.sub ? '/' + r.sub : ''); }
   function keyOf(r) { return r.view + ':' + r.id; }
   function valid(r) { return !!(r && nav.items[keyOf(r)]); }
 
@@ -79,11 +81,14 @@
       if (!done) { nav.route = r; location.hash = h; }
     }
     nav.route = r;
+    lastGoAt = Date.now();
+    document.body.setAttribute('data-view', r.view);
+    document.body.classList.remove('detail-open');
     nav.store.last = h;
     saveNav();
     showContainer(r.view);
     var v = viewOf(r.view);
-    try { v.show(r.id); } catch (e) {
+    try { v.show(r.id, r.sub); } catch (e) {
       $('#alerts').innerHTML = '<div class="alert alert--error"><strong>Lỗi hiển thị:</strong> ' + esc(e && e.message) + '</div>';
       if (window.console) console.error(e);
     }
@@ -92,10 +97,12 @@
     markActive();
     document.body.classList.remove('nav-open');
     var mb = $('#menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false');
+    syncDetailBtn();
+    var dbtn = $('#detail-btn'); if (dbtn) dbtn.setAttribute('aria-pressed', 'false');
     if (!prev || keyOf(prev) !== keyOf(r)) window.scrollTo(0, 0);
   }
 
-  function viewOf(name) { return { ip: window.IPView, t: window.TransView, lab: window.MuxLab, quiz: window.QuizView, calc: window.CalcView, sim: window.MapSimView, line: window.LineView, conn: window.ConnView }[name]; }
+  function viewOf(name) { return { ip: window.IPView, t: window.TransView, lab: window.MuxLab, quiz: window.QuizView, calc: window.CalcView, sim: window.MapSimView, line: window.LineView, conn: window.ConnView, prot: window.ProtView }[name]; }
   function showContainer(view) {
     Object.keys(CONTAINER).forEach(function (k) {
       var el = document.getElementById(CONTAINER[k]);
@@ -194,6 +201,15 @@
       nav.domains.push({ key: 'd:sim', name: 'Mô phỏng ánh xạ', icon: '▶', count: sims.length,
         items: sims.map(function (x) {
           return addItem({ view: 'sim', id: x.id }, x.name, x.method, 'mô phỏng ánh xạ mapping ' + x.method + ' ' + x.id + ' ' + x.name + ' ' + (x.hint || ''), x.hint || '');
+        }) });
+    }
+    // Chuyển mạch bảo vệ (TPROT): một mục mỗi cơ chế + So sánh
+    var prots = [];
+    if (window.ProtView) { try { prots = window.ProtView.items() || []; } catch (e) { prots = []; } }
+    if (prots.length) {
+      nav.domains.push({ key: 'd:prot', name: 'Chuyển mạch bảo vệ', icon: '⇄', count: prots.filter(function (x) { return x.id !== 'compare'; }).length,
+        items: prots.map(function (x) {
+          return addItem({ view: 'prot', id: x.id }, x.name, x.short || '', 'chuyển mạch bảo vệ protection switching mô phỏng sncp msp ms spring mspring ms-spring blsr aps k1 k2 aps/pcc sf sd wtr hold off bridge selector cầu bộ chọn squelch ring span switch revertive lockout forced manual ' + (x.search || '') + ' ' + x.id + ' ' + x.name, x.hint || '');
         }) });
     }
     // Đấu nối (CONN_*): mục Chuyển đổi đứng đầu, rồi họ → Sơ đồ chân / Cáp & chuyển đổi
@@ -301,11 +317,74 @@
     if (b) { b.textContent = THEME_LABEL[t]; b.title = 'Giao diện: ' + THEME_LABEL[t] + ' — bấm để đổi'; }
   }
 
+  // ---------- Mở rộng toàn cục (⛶ / Shift+F) ----------
+  // body.app-full: thanh danh mục + bảng chi tiết thành ngăn kéo, vùng nội dung giãn hết chiều ngang (CSS: "Mở rộng toàn cục").
+  // Một cờ chung FULL_KEY ('1'/'0'); lần đầu nhận cờ cũ của #prot (fs.prot.v1.full) để không mất lựa chọn đã lưu.
+  var FULL_KEY = 'fs.full.v1';
+  var AUTO_DETAIL = { ip: 1, t: 1, lab: 1, conn: 1 }; // trang mà bấm vào một phần tử thường mở bảng chi tiết → tự bật ngăn kéo
+  function fullLoad() {
+    try {
+      var v = localStorage.getItem(FULL_KEY);
+      if (v === '1' || v === '0') return v === '1';
+      var old = JSON.parse(localStorage.getItem('fs.prot.v1') || 'null');
+      return !!(old && old.full);
+    } catch (e) { return false; }
+  }
+  function isFull() { return document.body.classList.contains('app-full'); }
+  function setFull(on, noSave) {
+    document.body.classList.toggle('app-full', !!on);
+    document.body.classList.remove('nav-open', 'detail-open');
+    var fb = $('#full-btn');
+    if (fb) { fb.textContent = on ? '⛶ Thu lại' : '⛶ Mở rộng'; fb.setAttribute('aria-pressed', String(!!on)); }
+    var mb = $('#menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false');
+    syncDetailBtn();
+    if (!noSave) { try { localStorage.setItem(FULL_KEY, on ? '1' : '0'); } catch (e) { /* riêng tư */ } }
+    // canvas/SVG vẽ theo bề rộng vùng chính: báo đổi cỡ (sau khi bố cục ổn định) rồi báo riêng cho view nào cần
+    var fire = function () { window.dispatchEvent(new Event('resize')); document.dispatchEvent(new Event('fs-full')); };
+    setTimeout(fire, 30); setTimeout(fire, 300);
+  }
+  function setDetailOpen(on) {
+    document.body.classList.toggle('detail-open', !!on);
+    if (on) document.body.classList.remove('nav-open');
+    var db = $('#detail-btn'); if (db) db.setAttribute('aria-pressed', String(!!on));
+  }
+  function syncDetailBtn() {
+    var db = $('#detail-btn'), d = $('#detail'); if (!db || !d) return;
+    var has = !!d.textContent.trim() && !(nav.route && nav.route.view === 'prot');
+    db.hidden = !(isFull() && has);
+  }
+  var lastGoAt = 0;
+  function bindFull() {
+    var d = $('#detail');
+    if (d && window.MutationObserver) {
+      new MutationObserver(function () {
+        syncDetailBtn();
+        // nội dung chi tiết đổi do người dùng bấm (không phải do chuyển trang) → mở ngăn kéo cho thấy ngay
+        if (isFull() && nav.route && AUTO_DETAIL[nav.route.view] && Date.now() - lastGoAt > 700 && d.textContent.trim()) setDetailOpen(true);
+      }).observe(d, { childList: true, subtree: true });
+    }
+    document.addEventListener('keydown', function (e) {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      var tg = e.target, tn = tg && tg.tagName;
+      var typing = tn === 'INPUT' || tn === 'SELECT' || tn === 'TEXTAREA' || (tg && tg.isContentEditable);
+      if (e.key === 'Escape' && isFull()) {
+        if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); var mb = $('#menu-btn'); if (mb) { mb.setAttribute('aria-expanded', 'false'); mb.focus(); } }
+        else if (document.body.classList.contains('detail-open')) setDetailOpen(false);
+        return;
+      }
+      if (typing || !e.shiftKey || (e.key !== 'F' && e.key !== 'f')) return;
+      if (window.innerWidth < 900) return; // điện thoại: không có chế độ này
+      e.preventDefault(); setFull(!isFull());
+    });
+  }
+
   // ---------- sự kiện ----------
   function bind() {
     document.addEventListener('click', function (e) {
       var t = e.target; if (!t.closest) return;
       var b;
+      if (t.closest('#full-btn')) { setFull(!isFull()); return; }
+      if (t.closest('#detail-btn')) { setDetailOpen(!document.body.classList.contains('detail-open')); return; }
       if ((b = t.closest('#theme-btn'))) {
         var t2 = THEMES[(THEMES.indexOf(nav.theme) + 1) % THEMES.length];
         applyTheme(t2); storeSet('ethviz.theme', t2); return;
@@ -338,7 +417,7 @@
     window.addEventListener('hashchange', function () {
       var r = parseHash(location.hash);
       if (!r || !valid(r)) return;
-      if (!nav.route || keyOf(r) !== keyOf(nav.route)) go(r, true);
+      if (!nav.route || keyOf(r) !== keyOf(nav.route) || (r.sub && r.sub !== nav.route.sub)) go(r, true);
     });
   }
 
@@ -358,7 +437,7 @@
       nav.store.scroll = +saved.scroll || 0;
     }
     if (!window.IPView) { showFatal('Không nạp được <code>js/app.js</code>.'); return; }
-    ['IPView', 'TransView', 'MuxLab', 'QuizView', 'CalcView', 'MapSimView', 'LineView', 'ConnView'].forEach(function (name) {
+    ['IPView', 'TransView', 'MuxLab', 'QuizView', 'CalcView', 'MapSimView', 'LineView', 'ConnView', 'ProtView'].forEach(function (name) {
       var v = window[name];
       if (!v || !v.init) return;
       try { v.init(); } catch (e) {
@@ -371,6 +450,8 @@
     $('#app').hidden = false;
     var bootEl = $('#boot'); if (bootEl) bootEl.hidden = true;
     bind();
+    bindFull();
+    setFull(fullLoad(), true);
     renderNav();
     var sb = $('#sidebar'); if (sb && nav.store.scroll) sb.scrollTop = nav.store.scroll;
     // ưu tiên: hash trong URL → mục xem lần trước → mục đầu tiên

@@ -51,6 +51,16 @@ Phần vẽ chỉ đọc model này. Tách như vậy để QA kiểm tra số l
    vị trí trong header (bit x–y), offset tuyệt đối trong frame, `desc`, bảng `values`, giá trị trong ngữ cảnh
    (`set`), điều kiện optional + công tắc bật/tắt, `standard`.
 
+6. **Mở rộng toàn cục** (mọi route; GD14h, phản hồi "các tab khác cũng cần bung"): nút `#full-btn` "⛶ Mở rộng/Thu lại" trên thanh trên (cạnh nút chủ đề)
+   và phím **Shift+F** (không bắt khi đang gõ trong input/select/textarea). Bật → `body.app-full` (CSS chỉ từ 900 px; dưới 900 px nút ẩn và giữ hành vi điện thoại):
+   - `.layout` bỏ `max-width` và còn một cột → vùng chính ≥ 95 % chiều ngang;
+   - `#sidebar` thành ngăn kéo trái: nút ☰ "Danh mục" (`#menu-btn`, hiện khi Mở rộng) mở, Esc / bấm nền mờ / chọn một mục thì đóng;
+   - `#detail` (bảng chi tiết bên phải) **không bị ẩn** vì chứa thông tin (field đang chọn, đơn vị ghép, kết quả…): thành ngăn kéo phải; nút `#detail-btn`
+     "ⓘ Chi tiết" (chỉ hiện khi có nội dung) mở/đóng, Esc đóng; ở trang ip/t/lab/conn bấm vào một phần tử làm nội dung chi tiết đổi (sau ≥ 0,7 s kể từ lúc chuyển trang)
+     thì tự mở ngăn kéo. #prot dùng ngăn kéo "Hướng dẫn" riêng nên `#detail-btn` ẩn ở đó;
+   - nhớ trong `localStorage['fs.full.v1']` ('1'/'0'); `setFull` bắn `resize` (30 ms và 300 ms) + sự kiện `fs-full` để canvas/SVG vẽ lại theo bề rộng mới.
+   View nào có `max-width` cố định cho vùng nội dung phải để `body.app-full` nới ra; không đặt nút Mở rộng thứ hai trong view.
+
 ## Màu theo layer
 
 Định nghĩa token CSS cho `phy, l2, l2_5, l3, l4, tunnel, payload, trailer`, có biến thể sáng/tối

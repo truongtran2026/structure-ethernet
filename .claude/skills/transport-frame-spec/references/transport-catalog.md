@@ -22,6 +22,7 @@ Id cố định để transport-expert và frontend-dev làm song song. Thêm m�
 | GD11 | OTN 200G–800G: OTUC5/OTUC8 (n tuỳ ý trong máy tính); ODUflex(BMP) 200GbE/400GbE (§17.13, PT 0x31/0x32, 40/80 TS 5G); ODUflex(IMP) 25GbE/FlexE client (§17.11); lab "OTUC8 = 2×400GbE", "400GbE + 4×100GbE" | xong 2026-10-13 (review G.709 06/2020: 1 SAI tốc độ đường dây 50/200/400GbE → lineKbps, đã sửa; test + Chrome ĐẠT) |
 | GD12 | Giao diện đường truyền: FlexO 200/400/800G (G.709.x), OIF 400ZR/800ZR, 800GbE vào OTN (G.709 bản mới – cần tải nguồn), trang khung → FEC → DSP coherent → bước sóng | xong 2026-10-14 (nguồn OIF 400ZR 2.0 + 800ZR 1.0; G.709.3/.6 không tải được → CHƯA XÁC MINH; review: 1 SAI mô tả AM, đã sửa; test + Chrome ĐẠT) |
 | GD13 | Rà soát & hoàn thiện: QA toàn trang (điện thoại 400 px, tối, mọi trang/liên kết, hiệu năng, thuật ngữ nhất quán) + tồn đọng: ODUflex(IMP,30/60) vào palette; mô phỏng GMP áp Cm cho khung kế tiếp đúng chuẩn; kịch bản BMP 400GBASE-R → OPUflex (schema cho BMP không có just) | xong 2026-10-14 (QA 87 route × 6 cấu hình: 1 NẶNG tràn ngang OTU, 5 VỪA tương phản…, đã sửa hết; kịch bản BMP 400G; GMP Cm áp khung sau; glossary) |
+| GD14 | Chuyển mạch bảo vệ: SNCP VC, MSP 1+1, MSP 1:n, MS-SPRing 2/4 sợi, ODUk SNCP — trang #prot mô phỏng (cắt sợi/SD/lệnh ngoài → K1/K2/APS từng khung, bridge/selector, ms, WTR) | xong 2026-12-23 (review G.841 10/1998 Phụ lục I, G.873.1 10/2017, G.783: 2 vòng, 0 NGHIÊM TRỌNG, 4 SAI mô tả đã sửa; test bộ máy 298/298 khớp 20 ví dụ chuẩn; QA ĐẠT, 1 VỪA 3 NHẸ đã sửa) |
 
 ## GD12 — Giao diện đường truyền coherent: OIF 400ZR / 800ZR (+ FlexO G.709.1) — trang "khung → FEC → DSP → bước sóng"
 
@@ -420,3 +421,27 @@ Byte/125 µs (validator kiểm):
 `sdh`: roots stm-1…stm-256; palette e1, e3, e4, c-12, vc-12, tu-12, tug-2, c-3, vc-3, tu-3, tug-3, c-4, vc-4, au-4, aug-1, aug-4.
 
 Ghi chú GD7/GD8: G.709 (06/2020) đã bỏ FTFL (§15.8.2.5) và TCM ACT (§15.8.2.2.7); từ GD8 khung OTUk ở transport-otn.js vẽ theo bản 06/2020 (hai byte đó thành EXP), desc giữ một câu lịch sử bản 2012.
+
+## GD14 — Chuyển mạch bảo vệ (phản hồi người dùng 2026-12-23): SNCP, MSP, MS-SPRing, ODUk SNCP — trang `#prot`
+
+Người dùng: "trong truyền dẫn có chuyển mạch bảo vệ với các cơ chế như SNCP, MSP, MSPRing… làm một tab mô phỏng cơ chế chuyển mạch
+để dễ hình dung nhất và hiểu rõ cơ chế". Schema: transport-schema.md mục 7. Dữ liệu `data/transport-protect.js` (transport-expert),
+giao diện `js/prot-sim.js` (frontend-dev).
+
+Nguồn (tải về scratchpad, ghi phiên bản thật đọc được): ITU-T G.841 (10/1998) + Corr.1 — MSP tuyến tính §7.1 (K1/K2 Bảng 7-1…), MS-SPRing §7.2
+(2 sợi/4 sợi, K1/K2 vòng, squelch, Phụ lục A ví dụ), SNCP §8; G.783 (03/2006) — phát hiện defect, chấp nhận K1/K2 sau 3 khung, hold-off/WTR;
+G.808.1 (bảo vệ tuyến tính chung: kiểu 1+1/1:n, uni/bi, revertive, SNC/I/N/S); G.873.1 (ODUk linear protection: APS/PCC, mã request,
+A/B/D/R) + G.709 (vị trí APS/PCC hàng 4 cột 5–8, MFAS); G.873.2 (ODUk SPRing) chỉ đưa vào bảng so sánh nếu tải được.
+
+### Schemes (TPROT.schemes)
+| id | kind | Nội dung |
+| --- | --- | --- |
+| `sncp-vc` | sncp | SNCP 1+1 VC-n (SNC/I, SNC/N), cầu cố định đầu phát, chọn ở đầu thu, một chiều không APS; mạng mẫu: vòng 4 nút A–B–C–D, luồng A→C đi W qua B, P qua D (bảo vệ luồng trên vòng/ mesh) |
+| `msp-1p1` | linear | MSP 1+1 tuyến tính (G.841 §7.1): uni (không cần APS để chọn nhưng vẫn báo K1/K2) và bi (APS); non-revertive mặc định |
+| `msp-1n` | linear | MSP 1:n (n ≤ 14), kênh bảo vệ mang extra traffic, revertive, APS bắt buộc; mẫu n = 3 |
+| `ms-spring-2f` | ring2f | MS-SPRing 2 sợi: ring switch (bắc cầu + chuyển ở 2 nút kề lỗi → vòng lại), K1/K2 đường ngắn/dài, extra traffic, squelch khi nút hỏng; mẫu 4–6 nút |
+| `ms-spring-4f` | ring4f | MS-SPRing 4 sợi: span switch (chỉ sợi W hỏng) và ring switch (cả W và P của nhịp hỏng) |
+| `odu-sncp` | linear | ODUk SNC 1+1 / 1:1 (G.873.1): SNC/I, SNC/N, SNC/S; APS/PCC 4 byte (request/state + A B D R, requested signal, bridged signal) |
+
+Bảng `compare`: mọi scheme + hàng: lớp, kiến trúc, kênh APS, dung lượng dùng cho bảo vệ, extra traffic, thời gian, revertive, số nút tối đa, ưu/nhược.
+Tuỳ chọn nếu đủ nguồn: ghi chú OLP/OCh quang và G.8032 ERPS trong `pitfalls`/`compare` (không làm scheme riêng).

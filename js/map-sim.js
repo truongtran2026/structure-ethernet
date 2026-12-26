@@ -792,6 +792,85 @@
     return set;
   }
 
+  // ---------- cặp AMP ⇄ BMP (cùng client + server) và bảng "khác nhau ở đâu" ----------
+  /** Kịch bản AMP/BMP cùng client + server nhưng method kia (hoặc null). Sinh từ dữ liệu, không cứng id. */
+  function pairOf(sc) {
+    var m = methodOf(sc);
+    if (!sc || (m !== 'AMP' && m !== 'BMP')) return null;
+    var other = m === 'AMP' ? 'BMP' : 'AMP';
+    return sortedMaps().filter(function (x) { return x !== sc && methodOf(x) === other && x.client === sc.client && x.server === sc.server; })[0] || null;
+  }
+  /** Cột (min–max) của các ô fixed stuff, ví dụ "1905–1920". */
+  function fsCols(sc) {
+    var cs = [];
+    (sc.fixedStuff || []).forEach(function (f) { cs = cs.concat(colsOf(f, 99999)); });
+    if (!cs.length) return '';
+    var a = Math.min.apply(null, cs), b = Math.max.apply(null, cs);
+    return a === b ? String(a) : a + '–' + b;
+  }
+  /** Mô tả một kịch bản AMP/BMP theo các tiêu chí so sánh (chuỗi, tất cả sinh từ dữ liệu). */
+  function traitsOf(sc) {
+    var P = prep(sc), lock = P.locked, J = P.just || { usable: [], table: [] }, ppm = sc.ppm || {};
+    var psi = (sc.oh || []).filter(function (o) { return /PSI/i.test(o.abbr || ''); })[0], pt = psi && /PT\s*(0x[0-9a-f]+)/i.exec(psi.note || '');
+    var jcs = J.usable.map(function (e) { return e.jc; });
+    var fsN = 0; for (var i = 0; i < P.base.length; i++) if (P.base[i] === T.FS) fsN++;
+    return {
+      sc: sc, P: P, method: methodOf(sc),
+      clock: lock ? 'lấy từ client (bám theo client)' : 'đồng hồ riêng' + (ppm.server ? ' (±' + ppm.server + ' ppm)' : ''),
+      jc: lock ? 'luôn ' + (J.fixedJc || (J.normal && J.normal.jc) || '00') : 'chạy ' + jcs.join(' / ') + ' tuỳ độ lệch',
+      buf: lock ? 'đứng yên (không có gì để bù)' : 'dao động; vượt ngưỡng thì bù qua NJO/PJO',
+      period: lock ? 'co giãn theo client; số ' + unitName(P) + '/khung luôn ' + n(P.n0, 0) : 'cố định (theo đồng hồ riêng); số ' + unitName(P) + '/khung đổi ' + n(P.carryMin, 0) + '…' + n(P.carryMax, 0),
+      pt: pt ? pt[1].toLowerCase().replace('0x', '0x') : '',
+      tol: ppm.client ? '±' + ppm.client + ' ppm' + (lock ? ' (= dung sai OPU)' : ' (server ±' + (ppm.server || 0) + ' ppm)') : '',
+      fsN: fsN / P.mf, fsCols: fsCols(sc)
+    };
+  }
+  /** Hai khung (lưới ô, vị trí NJO/PJO) có giống hệt nhau không. */
+  function sameFrame(a, b) {
+    if (a.P.base.length !== b.P.base.length) return false;
+    for (var i = 0; i < a.P.base.length; i++) if (a.P.base[i] !== b.P.base[i]) return false;
+    return true;
+  }
+  /** Thẻ "AMP khác BMP ở đâu" + liên kết chuyển cặp; '' nếu không phải AMP/BMP. */
+  function diffHtml(sc) {
+    var m = methodOf(sc);
+    if (m !== 'AMP' && m !== 'BMP') return '';
+    var pr = pairOf(sc), list = [sc].concat(pr ? [pr] : []).sort(function (a, b) { return methodOf(a) === 'AMP' ? -1 : methodOf(b) === 'AMP' ? 1 : 0; }).map(traitsOf);
+    var rows = [['Đồng hồ server', 'clock'], ['JC (byte điều khiển chèn)', 'jc'], ['Bộ đệm client', 'buf'], ['Chu kỳ khung', 'period'], ['PT (PSI[0])', 'pt'], ['Dung sai client', 'tol']];
+    var hasFs = list.some(function (t) { return t.fsN > 0; });
+    var th = list.map(function (t) { return '<th' + (t.sc === sc ? ' class="sim-diffcur" aria-current="true"' : '') + '>' + esc(t.method) + (t.sc === sc ? ' (đang xem)' : '') + '</th>'; }).join('');
+    var body = rows.map(function (r) {
+      return '<tr><td>' + esc(r[0]) + '</td>' + list.map(function (t) { return '<td' + (t.sc === sc ? ' class="sim-diffcur"' : '') + '>' + esc(t[r[1]] || '—') + '</td>'; }).join('') + '</tr>';
+    }).join('') + '<tr><td>Fixed stuff (FS)</td>' + list.map(function (t) {
+      return '<td' + (t.sc === sc ? ' class="sim-diffcur"' : '') + '>' + (t.fsN > 0 ? '<b>' + esc(n(t.fsN, 0)) + ' ' + unitName(t.P) + '</b>, cột ' + esc(t.fsCols) : 'không có') + '</td>'; }).join('') + '</tr>';
+    var note = '';
+    if (pr) {
+      var a = list[0], b = list[1];
+      note = sameFrame(a, b) ?
+        'Khung giống hệt nhau (cùng ' + (hasFs ? 'FS, ' : '') + 'JC, NJO, PJO) – khác nhau chỉ khi chạy: ' + (hasFs ? '' : 'không có FS nên ') + 'nhìn ảnh tĩnh của hai khung sẽ không phân biệt được AMP với BMP.' :
+        'Hai khung có vị trí ô khác nhau; xem chú giải màu của từng kịch bản.';
+      if (hasFs) note += ' FS là byte chèn cố định, KHÔNG liên quan đến chèn bù: có ở cả hai vì tốc độ client không lấp vừa vùng tải.';
+    } else note = 'Chưa có kịch bản cùng client/server bằng phương pháp còn lại để so sánh.';
+    var link = pr ? '<a class="btn-ghost sim-pairbtn" data-simpair="' + esc(pr.id) + '" href="#sim/' + esc(pr.id) + '">Cùng ' + esc(nameOfUnit(sc.client)) + ' → ' + esc(nameOfUnit(sc.server)) + ' bằng ' + esc(methodOf(pr)) + ' ⇄</a>' : '';
+    return '<section class="card sim-card sim-diff" aria-labelledby="sim-diff-t"><div class="section-title"><h2 id="sim-diff-t">' + (pr ? 'AMP khác BMP ở đâu' : 'Đặc điểm ' + esc(m)) + '</h2>' + link + '</div>' +
+      '<div class="tbl-wrap"><table class="values"><thead><tr><th>Tiêu chí</th>' + th + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
+      '<p class="muted calc-small">' + esc(note) + '</p></section>';
+  }
+  /** Chuyển cặp: giữ nguyên độ lệch clock client (AMP: ppmC; BMP: ppmS, vì server bám client). */
+  function seedPair(fromSc, toId) {
+    var to = byId(toId); if (!to || !fromSc) return;
+    var fm = methodOf(fromSc), tm = methodOf(to);
+    var fp = sv.st.per[fromSc.id + (sv.mode === 'toy' ? '|toy' : '')] || {};
+    var v = fm === 'AMP' ? +fp.ppmC || 0 : +fp.ppmS || 0;
+    var lim = function (x, k) { var l = (to.ppm && +to.ppm[k]) || 0; return Math.max(-l, Math.min(l, x)); };
+    ['', '|toy'].forEach(function (suf) {
+      var q = sv.st.per[to.id + suf] || (sv.st.per[to.id + suf] = {});
+      if (tm === 'AMP') { q.ppmC = lim(v, 'client'); q.ppmS = 0; } else { q.ppmC = 0; q.ppmS = lim(v, 'server'); }
+      if (suf && q.size == null) { q.size = 64; q.load = 60; }
+    });
+    sSet();
+  }
+
   // ---------- trạng thái người dùng ----------
   function loadSt() {
     var s = sGet() || {};
@@ -974,7 +1053,7 @@
   function build() {
     var sc = sv.sc, P = sv.P, m = P.method, toy = sv.mode === 'toy';
     var html = headHtml(sc, 'Mô phỏng ánh xạ · ' + (m === 'PDH-BIT' ? 'PDH chèn bit' : m), sc.name || sc.id, sc.summary || METHOD_HINT[m] || '') +
-      pickerHtml() + modeBar(P) + guideHtml(m, toy) +
+      pickerHtml() + modeBar(P) + guideHtml(m, toy) + diffHtml(sc) +
       (P.errors.length ? '<div class="alert alert--warn">' + P.errors.map(esc).join('<br>') + '</div>' : '') +
       controlsHtml(P, toy);
     if (toy) {
@@ -1947,6 +2026,7 @@
     var c = countTypes(cells), u = unitName(sv.P), m = sv.P.method;
     var extra = toy ? (isJust(m) && !sv.P.noJust || m === 'GMP' ? '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA]) + '"></span><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA2]) + '"></span> hai sắc xanh đổi mỗi 4 ' + u + ' client (số nhỏ = thứ tự ' + u + ') — để thấy dòng chảy từ băng chuyền vào khung</li>' :
       m === 'GFP-F' || m === 'IMP' ? '<li class="sim-legnote">' + sv.colors.f.map(function (x) { return '<span class="swatch sim-sw" style="background:' + esc(x) + '"></span>'; }).join('') + ' mỗi ' + (m === 'IMP' ? 'gói (Pn)' : 'khung Ethernet (#n)') + ' một màu, viền đậm bao quanh</li>' : '') : '';
+    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? ' — khung đồ chơi gộp các cột FS thành 1 cột' : ' <button type="button" class="btn-ghost" data-sact="zoomfs">Kính lúp tới FS</button>') + '</li>';
     if (sv.P.block66) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors.text) + '"></span> vạch + dải trên cùng = đầu khối 66B (2 bit sync header)</li>';
     $('#view-sim [data-sim="legend"]').innerHTML = TYPE_INFO.map(function (t, i) {
       if (!c[i] && !legendAlways(i)) return '';
@@ -2011,15 +2091,27 @@
   }
 
   // ---------- sự kiện ----------
+  /** Đặt kính lúp (chế độ Thực tế) lên ô fixed stuff đầu tiên, lùi 8 ô để thấy cả ô liền trước. */
+  function zoomToFs() {
+    var d = gridDims(), len = Math.min(d.cols, 64), total = d.rows * d.cols, at = -1;
+    for (var i = 0; i < sv.P.base.length; i++) if (sv.P.base[i] === T.FS) { at = i; break; }
+    if (at < 0) return;
+    sv.zoom = Math.max(0, Math.min(1, (at - 8) / Math.max(1, total - len)));
+    var zi = $('#view-sim [data-sin="zoom"]'); if (zi) zi.value = Math.round(sv.zoom * 1000);
+    paintReal();
+  }
   function onClick(e) {
     if (!sv.active) return;
     var lk = e.target.closest && e.target.closest('[data-simlab]');
     if (lk) { seedLab(lk.getAttribute('data-simlab'), lk.getAttribute('data-simunit')); return; } // rồi để liên kết #lab/… chạy
+    var pl = e.target.closest && e.target.closest('[data-simpair]');
+    if (pl) { seedPair(sv.sc, pl.getAttribute('data-simpair')); return; } // rồi để liên kết #sim/… chạy
     var b = e.target.closest && e.target.closest('[data-sact]');
     if (b) {
       var a = b.getAttribute('data-sact');
       if (a === 'run') setRunning(!sv.running);
       else if (a === 'step') stepOnce();
+      else if (a === 'zoomfs') zoomToFs();
       else if (a === 'zoom') openZoom();
       else if (a === 'unzoom') closeZoom();
       else if (a === 'reset') { var was = sv.running; setRunning(false); if (isReal()) resetReal(); else resetToy(); if (was) setRunning(true); }

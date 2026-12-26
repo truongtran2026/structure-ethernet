@@ -107,7 +107,7 @@ window.TMAPS = window.TMAPS || [];
         "Bộ ghép khôi phục đồng hồ STM-16 và nhân lên thành đồng hồ OPU1/ODU1/OTU1 (tỉ lệ cố định 239/238, 255/238).",
         "Vì OPU1 chạy theo client, mỗi khung luôn đến đúng 15 232 byte STM-16: PJO mang dữ liệu, NJO là chèn, JC cố định 00.",
         "Client lệch +15 ppm thì cả khung OTU1 cũng nhanh lên 15 ppm – lệch được 'đẩy' sang lớp OTN chứ không bù trong khung.",
-        "Vì vậy client chỉ được lệch ±20 ppm (bằng dung sai OPU1); mất tín hiệu client thì OPU1 chuyển sang đồng hồ nội mà không gãy pha khung."
+        "Vì vậy client chỉ được lệch ±20 ppm (bằng dung sai OPU1); mất tín hiệu client thì client được thay bằng generic-AIS và OPU1 chuyển sang đồng hồ nội (vẫn trong dung sai Bảng 7-3) mà không gãy pha khung."
       ],
       clientKbps: STM16, serverPayloadKbps: OPU1,
       ppm: { client: 20, server: 20, locked: true, note: "BMP: server bám theo client (cùng ppm); client tối đa ±20 ppm (§17.2)." },
@@ -118,6 +118,67 @@ window.TMAPS = window.TMAPS || [];
       budget: [ { kind: "data", cells: 15231, note: "Byte dữ liệu." }, { kind: "pjo", cells: 1, note: "PJO luôn là dữ liệu." } ],
       sim: { entity: "byte", entityBits: 8, perFrame: { nom: c, min: c, max: c }, carry: { fixed: 15232, min: 15232, max: 15232 }, locked: true },
       note: "Số byte/khung = 15 232 với mọi ppm vì T khung co giãn theo client: T = 15 232 × 8 / (2 488 320 × (1 + ppm)). Chu kỳ danh định ≈ 48,971 µs, đổi ±20 ppm theo client."
+    });
+  })();
+
+  // =====================================================================
+  // 2b. AMP – STM-64 → OPU2 (§17.2.2, Hình 17-3) – có 64 byte fixed stuff (V1)
+  // =====================================================================
+  var STM64 = 9953280;
+  var FS_OPU2 = { rows: [1, 4], cols: [1905, 1920] };
+  (function () {
+    var per = period(ODU2), c = STM64 * per / 1000 / 8;     // = 15 296 × 237/239 = 15 168 byte/khung
+    T.push({
+      id: "amp-stm64-opu2", method: "AMP", order: 12,
+      name: "STM-64 → OPU2 (AMP)", client: "stm-64", server: "opu2", frames: ["otu2"],
+      standard: G709 + " §17.2, §17.2.2, Hình 17-3, Bảng 17-1/17-3; Bảng 7-3 (OPU2 = 238/237 × 9 953 280 kbit/s ±20 ppm); Bảng 15-9 (PT 0x02)",
+      summary: "Ánh xạ không đồng bộ STM-64 vào OPU2: khác STM-16 → OPU1 ở chỗ có 16 cột fixed stuff 1905–1920 (64 byte) vì OPU2 = 238/237 × STM-64 lớn hơn client; phần còn lại giống hệt – OPU2 chạy đồng hồ riêng, NJO/PJO bù ±1 byte/khung.",
+      steps: [
+        "STM-64 (9 953 280 kbit/s) đến bộ đệm; OPU2 phát theo đồng hồ nội riêng (±20 ppm), độc lập với client.",
+        "OPU2 = 238/237 × 9 953 280 kbit/s, tức lớn hơn STM-64 một phần 237. Phần dư đó lấp bằng 16 cột fixed stuff 1905–1920 × 4 hàng = 64 byte KHÔNG bao giờ mang dữ liệu (Hình 17-3) – điểm khác với STM-16 → OPU1 (OPU1 = đúng STM-16, không có FS).",
+        "Mỗi khung (≈ 12,191 µs) có 15 232 − 64 = 15 168 ô cho client; ở tốc độ danh định đúng 15 168 byte STM-64 đến: PJO mang dữ liệu, NJO bỏ trống, JC = 00.",
+        "Client nhanh hơn → bộ đệm đầy dần, khung đó phát JC = 01, NJO (hàng 4 cột 16) mang thêm 1 byte → 15 169. Client chậm hơn → JC = 11, PJO (hàng 4 cột 17) thành chèn → 15 167.",
+        "Đầu thu bỏ 64 byte FS (vị trí cố định, không cần báo), biểu quyết 2/3 ba byte JC để biết NJO/PJO, rồi tái tạo đồng hồ STM-64 bằng PLL từ nhịp byte nhận được."
+      ],
+      clientKbps: STM64, serverPayloadKbps: OPU2,
+      ppm: { client: 45, server: 20, note: "AMP chịu tổng lệch 65 ppm: client ±45 ppm khi OPU2 ±20 ppm (§17.2 NOTE 2). 1 byte/khung = 1/15 168 ≈ 65,93 ppm – đủ cho 65 ppm." },
+      frame: { rows: 4, cols: 3808, cellBits: 8, firstCol: 17, ohCols: [15, 16], periodUs: per },
+      oh: [{ row: 4, col: 15, abbr: "PSI", note: "PSI[0] = PT 0x02 (CBR không đồng bộ, Bảng 15-9)." }, { rows: [1, 3], col: 15, abbr: "RES", note: "Dự trữ." }],
+      fixedStuff: [{ rows: FS_OPU2.rows, cols: FS_OPU2.cols, note: "64 byte FS (Hình 17-3): 16 cột × 4 hàng giữa vùng tải – bù phần OPU2 lớn hơn STM-64 (238/237), đưa dung lượng danh định về 15 168 byte. Có ở cả AMP lẫn BMP." }],
+      just: { njo: AMP_POS.njo, pjo: AMP_POS.pjo, jc: AMP_POS.jc, table: AMP_TABLE },
+      budget: [ { kind: "data", cells: 15167, note: "Byte dữ liệu cố định (mọi ô tải trừ PJO và FS)." }, { kind: "pjo", cells: 1, note: "PJO hàng 4 cột 17." }, { kind: "fs", cells: 64, note: "Cột 1905–1920." } ],
+      sim: { entity: "byte", entityBits: 8, perFrame: { nom: c, min: lo(c, 45, 20), max: hi(c, 45, 20) },
+        carry: { fixed: 15167, min: 15167, max: 15169 }, locked: false },
+      note: "T = 4 × 3824 × 8 / ODU2 = 122 368 / (239/237 × 9 953 280) ms ≈ 12,191 µs. Byte client/khung = 9 953 280 × T / 8 = 15 296 × 237/239 = 15 168 = 15 232 − 64 FS. Biên: 15 168 × (1 − 45e-6)/(1 + 20e-6) ≈ 15 167,01 và 15 168 × (1 + 45e-6)/(1 − 20e-6) ≈ 15 168,99 – vừa khít khả năng 15 167…15 169 byte/khung. Tần suất bù ở lệch 1 ppm: 15 168 × 1e-6 ≈ 0,0152 byte/khung × ≈ 82 025 khung/s ≈ 1 244 lần/s. So với bmp-stm64-opu2: cùng lưới, cùng FS, cùng vị trí JC/NJO/PJO; chỉ khác nguồn đồng hồ."
+    });
+  })();
+
+  // =====================================================================
+  // 2c. BMP – STM-64 → OPU2 (cùng khung với 2b, JC luôn 00) (V1)
+  // =====================================================================
+  (function () {
+    var per = period(ODU2), c = STM64 * per / 1000 / 8;
+    T.push({
+      id: "bmp-stm64-opu2", method: "BMP", order: 22,
+      name: "STM-64 → OPU2 (BMP)", client: "stm-64", server: "opu2", frames: ["otu2"],
+      standard: G709 + " §17.2 (Bit-synchronous mapping), §17.2.2, Hình 17-3, Bảng 17-2; Bảng 7-3; Bảng 15-9 (PT 0x03)",
+      summary: "Ánh xạ đồng bộ bit STM-64 vào OPU2: CÙNG khung với AMP (16 cột FS 1905–1920, JC/NJO/PJO cùng chỗ) nhưng đồng hồ OPU2 được LẤY TỪ client, nên mỗi khung luôn đúng 15 168 byte, JC cố định 00.",
+      steps: [
+        "Bộ ghép khôi phục đồng hồ STM-64 rồi nhân theo tỉ lệ cố định: OPU2 = 238/237, ODU2 = 239/237, OTU2 = 255/237 × tốc độ client.",
+        "Khung giống hệt AMP: 64 byte fixed stuff ở cột 1905–1920 vẫn còn (FS do tỉ lệ 238/237 của khung, không phụ thuộc kiểu đồng hồ).",
+        "Vì OPU2 chạy theo client, mỗi khung luôn đến đúng 15 168 byte STM-64: PJO mang dữ liệu, NJO là chèn, JC = 00 – không bao giờ chèn bù.",
+        "Client lệch +15 ppm thì chu kỳ khung OTU2 ngắn lại 15 ppm – lệch được 'đẩy' sang lớp OTN thay vì bù bằng NJO/PJO; vì vậy client chỉ được ±20 ppm (bằng dung sai OPU2).",
+        "PT = 0x03 (khác AMP 0x02) báo đầu thu kiểu ánh xạ; đầu thu bỏ FS, bỏ NJO; đồng hồ STM-64 = đồng hồ OPU2 × 237/238 (tỉ lệ cố định) – PLL vẫn làm mượt các khoảng trống OH/FS nhưng không có bước nhảy do chèn. Mất client → client được thay bằng generic-AIS rồi mới ánh xạ, OPU2 chuyển sang đồng hồ nội (vẫn trong dung sai Bảng 7-3), không gãy pha khung."
+      ],
+      clientKbps: STM64, serverPayloadKbps: OPU2,
+      ppm: { client: 20, server: 20, locked: true, note: "BMP: OPU2 bám theo client (cùng ppm); client tối đa ±20 ppm (§17.2)." },
+      frame: { rows: 4, cols: 3808, cellBits: 8, firstCol: 17, ohCols: [15, 16], periodUs: per },
+      oh: [{ row: 4, col: 15, abbr: "PSI", note: "PSI[0] = PT 0x03 (CBR đồng bộ bit, Bảng 15-9)." }, { rows: [1, 3], col: 15, abbr: "RES", note: "Dự trữ." }],
+      fixedStuff: [{ rows: FS_OPU2.rows, cols: FS_OPU2.cols, note: "64 byte FS (Hình 17-3): y hệt AMP – FS thuộc khung OPU2 (238/237 × STM-64), không thuộc kiểu đồng hồ." }],
+      just: { njo: AMP_POS.njo, pjo: AMP_POS.pjo, jc: AMP_POS.jc, fixedJc: "00", table: BMP_TABLE },
+      budget: [ { kind: "data", cells: 15167, note: "Byte dữ liệu (trừ PJO và FS)." }, { kind: "pjo", cells: 1, note: "PJO luôn là dữ liệu." }, { kind: "fs", cells: 64, note: "Cột 1905–1920." } ],
+      sim: { entity: "byte", entityBits: 8, perFrame: { nom: c, min: c, max: c }, carry: { fixed: 15168, min: 15168, max: 15168 }, locked: true },
+      note: "Số byte/khung = 15 168 với mọi ppm vì T khung co giãn theo client: T = 15 168 × 8 / (9 953 280 × (1 + ppm)) ms; danh định ≈ 12,191 µs, đổi ±20 ppm theo client. AMP và BMP STM-64 → OPU2 có cùng lưới byte (FS 1905–1920, JC hàng 1–3 cột 16, NJO hàng 4 cột 16, PJO hàng 4 cột 17); khác ở đồng hồ (riêng / lấy từ client), JC (chạy 00/01/11 / đóng băng 00), chu kỳ khung (cố định / co giãn), PT (0x02 / 0x03), dung sai client (±45 / ±20 ppm)."
     });
   })();
 

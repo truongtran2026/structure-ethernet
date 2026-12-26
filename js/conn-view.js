@@ -250,8 +250,10 @@
       seen[c.id] = 'cable';
       var isLoop = c.kind === 'loopback';
       fam(c.family || 'khác')[isLoop ? 'loops' : 'cables'].push({ id: c.id, name: c.name || c.id,
-        meta: isLoop ? (c.loopFor || []).join(' · ') || 'loopback' : (KIND[c.kind] || { short: c.kind || '' }).short,
-        search: cableSearch(c), tip: (isLoop && loopSummary(c) ? 'Nối ' + loopSummary(c) + (c.use ? ' · ' : '') : '') + (c.use || '') });
+        // nav-meta chỉ là nhãn ngắn (như "cáp", "102 B"); loopFor dài để trong tooltip, không chèn tên mục
+        meta: isLoop ? 'loopback' : (KIND[c.kind] || { short: c.kind || '' }).short,
+        search: cableSearch(c), tip: (isLoop && (c.loopFor || []).length ? 'Dùng cho: ' + c.loopFor.join(' · ') + ' · ' : '') +
+          (isLoop && loopSummary(c) ? 'Nối ' + loopSummary(c) + (c.use ? ' · ' : '') : '') + (c.use || '') });
     });
     var list = Object.keys(fams).map(function (k) { return fams[k]; }).sort(function (x, y) { return x.order - y.order; });
     return {

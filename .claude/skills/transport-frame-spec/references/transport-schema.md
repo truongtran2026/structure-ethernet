@@ -315,3 +315,110 @@ window.TLINE = {
 ```
 Validator transport không đọc TLINE — kiểm bằng `_workspace/K1_transport-expert_tline-check.cjs` (chuỗi tỉ lệ, GBd, khớp
 IA 400ZR Bảng 16 và 800ZR Bảng 20, id tồn tại, compare đủ cột).
+
+## 7. Chuyển mạch bảo vệ (GD14) — `data/transport-protect.js` → `window.TPROT`
+
+Trang `#prot/<schemeId>` mô phỏng cơ chế bảo vệ: người học cắt sợi / gây SD / hỏng nút / ra lệnh ngoài, rồi thấy
+phát hiện lỗi → hold-off → trao đổi APS (K1/K2 hoặc APS/PCC ODU) từng khung → bắc cầu (bridge) / chọn (select/switch)
+→ lưu lượng khôi phục, có đồng hồ ms và WTR khi sửa xong. Dữ liệu = **nội dung chuẩn** (mã, bit, ưu tiên, thời gian,
+cấu hình mạng mẫu, ví dụ chuẩn có chuỗi byte mong đợi); **bộ máy trạng thái** do UI (`js/prot-sim.js`) cài theo `kind`,
+lấy mọi mã/bit từ dữ liệu theo `role` (không hardcode giá trị bit trong UI).
+
+```js
+window.TPROT = {
+  standard, intro,                                   // intro: 3–6 câu vì sao cần bảo vệ, 50 ms, W/P, bridge/selector
+  glossary: [ { abbr: "SF", name, desc } ],          // thuật ngữ dùng trên trang (SF, SD, APS, WTR, hold-off, bridge, selector, squelch…)
+  compare: { cols: [ { id: schemeId, label } ], rows: [ { label, values: { <schemeId>: "…" }, source } ] },
+  schemes: [{
+    id, order, family: "sdh" | "otn",
+    kind: "sncp" | "linear" | "ring2f" | "ring4f",   // bộ máy UI chọn theo kind
+    layer: "VC-4" | "VC-12" | "MS" | "ODUk" | …,      // lớp được bảo vệ (nhãn)
+    name, short, standard, summary,
+    steps: ["…"],                                    // 4–8 câu: cơ chế diễn ra thế nào khi có lỗi
+    arch: "1+1" | "1:1" | "1:n", nMax?: 14,          // 1:n: số kênh làm việc tối đa
+    direction: ["uni", "bi"],                        // các chế độ được phép; phần tử đầu = mặc định
+    revertive: { allowed: ["non-revertive", "revertive"], default, note },
+    monitoring: { types: [ { id: "SNC/I" | "SNC/N" | "SNC/S" | "MS", name, desc } ], default },
+    triggers: [ { id: "LOS", level: "SF" | "SD", label, detectMs, source, desc } ],   // defect → SF/SD; theo monitoring nếu có `types: [...]`
+    aps: null | {                                     // SNCP 1+1 một chiều: null (không cần APS)
+      channel, where, frame?: "stm-1",                // vd "K1/K2 trong MSOH, hàng 5 cột 4 và 7"; id TFRAMES để nút "Xem byte"
+      acceptFrames: 3,                                // số khung giống nhau liên tiếp để chấp nhận byte mới (G.783)
+      framePeriodUs: 125 | …,                          // ODU: chu kỳ khung ODUk (nhưng APS ODU đi theo đa khung – ghi note)
+      bytes: [ { abbr: "K1", fields: [ { name, abbr, bits, field: "request" | "channel" | "dest" | "src" | "path" | "status" | "arch" | "mode" | "type" | "reqsig" | "bridged" | "reserved", desc, values?: [ { v: "0000", m } ] } ] } ],  // tổng bit mỗi byte = 8
+      note
+    },
+    requests: [                                       // xếp từ ưu tiên CAO xuống THẤP; code 4 bit duy nhất (trừ aps null)
+      { code: "1111", abbr: "LP", name, role, scope?: "span" | "ring", origin: "external" | "auto" | "state" | "remote", desc }
+    ],
+    // role (từ vựng cố định UI hiểu): "lockout" | "sfp" (SF trên kênh bảo vệ) | "fs" | "sf" | "sfh" | "sfl" | "sd" | "sdh" | "sdl" | "sdp" |
+    //   "ms" | "wtr" | "exer" | "rr" | "dnr" | "nr"; ring dùng thêm scope span/ring (vd FS-R = { role: "fs", scope: "ring" }).
+    status: [ { code: "000", abbr: "Idle", role: "idle" | "br" | "brsw" | "et" | "rdi" | "ais", name, desc } ],   // ring: K2 bit 6–8; linear: mode
+    commands: [ { role: "lockout" | "fs" | "ms" | "exer" | "clear" | "freeze"?, scope?, target: "w" | "p" | "span" | "none", label, desc } ],
+    timers: {
+      holdOffMs: { min: 0, max: 10000, step: 100, default: 0 },
+      wtrS: { min: 300, max: 720, default: 300 },
+      switchMs: 50,                                   // giới hạn hoàn tất chuyển mạch sau khi phát hiện (ghi điều kiện: ring ≤ 1200 km, ≤ 16 nút)
+      propUsPerKm: 5,                                 // trễ lan truyền sợi
+      nodeMs?: …, note                                 // thời gian xử lý mỗi nút nếu chuẩn nêu (không có → bỏ, ghi note)
+    },
+    topology: {
+      nodes: [ { id: "A", label, x, y, nodeId?: 0..15 } ],      // x,y trong 0..100; ring: nodeId (K1 dest / K2 src)
+      links: [ { id: "AB", a: "A", b: "B", km, fibers: [ { id: "AB-w", role: "w" | "p" | "wp", dir: "a2b" | "b2a" | "both", ch?: 1 } ] } ],
+      // ring2f: mỗi sợi "wp" (nửa dung lượng làm việc, nửa bảo vệ), dir quay vòng (cw/ccw dùng a2b/b2a theo thứ tự nút);
+      // ring4f: 4 sợi/nhịp (w a2b, w b2a, p a2b, p b2a); linear: 2 nút, kênh w1…wn + p (ch 0 = null/bảo vệ theo G.841)
+    },
+    services: [ { id, from, to, path: [linkId…], ch?: 1, kind: "normal" | "extra", label } ],   // lưu lượng mẫu; extra = trên kênh bảo vệ (bị ngắt khi chuyển mạch)
+    examples: [ {
+      id, title, desc,
+      setup?: { direction: "bi", revertive: "revertive", holdOffMs: 0 },
+      events: [ { atMs, type: "cut" | "repair" | "sd" | "clear-sd" | "node-fail" | "node-repair" | "cmd", link?, fiber?, node?, cmd?: { role, scope?, target } } ],
+      expect: [ {                                     // chuỗi APS MONG ĐỢI theo chuẩn (để QA đối chiếu bộ máy UI)
+        node, to?: nodeId, path?: "short" | "long",   // ring: hướng phát
+        bytes: { K1: "1011 0010", K2: "0001 0 010" }, // nhóm bit theo fields; ODU: { APS1: …, APS2: …, APS3: … }
+        state?: "bridged" | "switched" | "passthrough" | "idle" | "wtr", note
+      } ],
+      result,                                         // câu tóm tắt kết quả (lưu lượng nào sống/chết, ai bắc cầu)
+      source                                          // §/Hình/Phụ lục chuẩn có ví dụ này
+    } ],
+    pitfalls: [ "…" ],                               // hiểu lầm hay gặp (vd SNCP không cần K1/K2; MS-SPRing cần squelch khi nút hỏng)
+    frames?: [ "stm-1" ], related?: [ schemeId ]
+  }]
+};
+```
+
+Bất biến (script `_workspace/U1_transport-expert_tprot-check.cjs`, validator transport không đọc TPROT):
+id duy nhất; `kind` thuộc tập trên; mỗi `aps.bytes[].fields` tổng 8 bit (ODU: theo byte); `requests` code 4 bit duy nhất,
+role thuộc từ vựng; `status` code duy nhất; mọi `links[].a/b`, `services[].path`, `examples[].events[].link/node`, `expect[].node`
+tồn tại; path dịch vụ liên thông from → to; ring: nodeId duy nhất 0–15, ≤ 16 nút, tổng km ≤ 1200 nếu có cam kết 50 ms;
+`expect[].bytes` đúng số bit theo fields và mã request/status có trong bảng; `frames` có trong TFRAMES (nếu nạp được);
+`compare.cols[].id` là scheme có thật.
+
+### Mở rộng mục 7 (đã dùng trong dữ liệu GD14)
+1. `requests[].codeShared: true` (+ `ch: 0` tuyến tính): SF-P không có mã riêng — MSP: SF 1101 kênh 0 (G.841 Bảng 7-1 Chú thích 1);
+   ODU: SF 1100 với requested signal 0 (G.873.1 §9.9); vòng 4 sợi: 1111 dùng chung với LP-S (§7.2.4.2). "Code duy nhất" nới: trùng chỉ khi một bên có cờ này.
+2. `services[].protPath`: tuyến P của SNCP/ODU SNCP (`path` = W).
+3. `examples[].setup.monitoring`, `setup.nodeOverride: { <node>: { revertive } }`; `events[].cmd.ch` (lệnh 1:n).
+4. `topology.note`; linear được phép nhiều link giữa 2 nút (odu-sncp: link W và link P khác km).
+5. `aps.framePeriodUs` ODU = chu kỳ một lần xuất hiện APS của mức đang xét (8 × khung ODUk theo MFAS).
+6. `expect[].state`: "switched" = Br&Sw, "bridged" = chỉ Br; nút pass-through chỉ có `state: "passthrough"` (không bytes).
+7. Status tuyến tính (K2 bit 6–8, `field: "status"`): 000 idle, 110 rdi, 111 ais; 100/101 (ứng dụng khu vực) chỉ ở `values`.
+8. SNCP: `requests` không có `code` (aps null); Clear ở `commands`. Hold-off `max = 0` = chuẩn không định nghĩa → UI khoá ô.
+
+### Mở rộng mục 7 – lời thường cho chế độ "Từng bước" (GD14b, phản hồi 2026-12-23)
+Người dùng: bit/byte K1/K2 mỗi chỗ một nghĩa, phải kéo lên kéo xuống để tra → cần câu đời thường đặt ngay cạnh giá trị.
+- `requests[].plain`, `status[].plain`, `commands[].plain`: ≤ 40 ký tự, tiếng Việt đời thường, không viết tắt
+  (vd SF-R: "Sợi đứt – xin chuyển vòng"; RR-R: "Đã nghe, đang xử lý"; Br&Sw: "Đã bắc cầu và chuyển").
+- `aps.bytes[].fields[].plain`: nghĩa của nhóm bit bằng câu hỏi/nhãn đời thường (vd dest: "Gửi cho nút nào?", path: "Đi đường ngắn hay dài?");
+  `values[].plain` nếu field có values.
+- `examples[].expect[].say` (tuỳ chọn): câu kể bước đó (≤ 90 ký tự), vd "C nghe tin D báo đứt, trả lời và bắc cầu lưu lượng sang kênh bảo vệ".
+UI: thiếu `plain` thì dùng `name`.
+
+### Mở rộng mục 7 – lệnh theo luồng + lỗi theo trigger (GD14c, phản hồi 2026-12-23)
+Người dùng: "Forced switch trong SNCP có VC-4 và VC-12, mất cả 2 hay 1? tại C không nói rõ force hết hay 1"; "SNC/N, SNC/I là gì mà không thấy thể hiện".
+- Lệnh ngoài SNCP/ODU tác động lên MỘT bộ chọn (nhóm bảo vệ = một luồng, một chiều, tại đầu thu): `events[].cmd.svc` = id dịch vụ
+  (bắt buộc khi nút có > 1 bộ chọn; thiếu thì UI lấy bộ chọn duy nhất ở nút). `desc`/`note` ví dụ phải nói rõ luồng nào bị ép, luồng nào không.
+- Gây lỗi theo trigger: `events[]` thêm `{ type: "defect", link, fiber?, trigger: <triggers[].id> }` và `{ type: "clear-defect", link, fiber?, trigger }`
+  (vd TIM, UNEQ, AU-AIS, AU-LOP, DEG). `cut`/`sd` giữ nguyên (cut = LOS, sd = DEG). Trigger có `types` → chỉ kiểu giám sát nằm trong `types` thấy lỗi.
+- `monitoring.types[].sees` (tuỳ chọn): câu ngắn "thấy gì / không thấy gì" cho nhãn đầu dò trên sơ đồ.
+- `defect`/`clear-defect` có thêm `svc?`: lỗi chỉ gắn với một luồng (vd TIM do DXC đấu nhầm chỉ s1; s2 cùng sợi vẫn tốt). Thiếu `svc` → áp mọi luồng qua sợi.
+- `expect[].svc?`: dòng expect nói về bộ chọn của luồng nào (fs-p-fail, snc-n-tim, snc-i-ais).
