@@ -1003,7 +1003,7 @@
   }
 
   function stat(label, value, sub) {
-    return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value cstat-v">' + esc(value) + '</div>' + (sub ? '<div class="stat-sub">' + esc(sub) + '</div>' : '') + '</div>';
+    return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value cstat-v">' + esc(value) + '</div>' + (sub ? '<div class="stat-sub" title="' + esc(sub) + '">' + esc(sub) + '</div>' : '') + '</div>';
   }
   function toolbar(p, vid) {
     var s = '<div class="toolbar ctoolbar"><span class="toolbar-label" id="cside-l">Góc nhìn</span><div class="seg-group" role="group" aria-labelledby="cside-l">' +

@@ -270,7 +270,7 @@
   function stat(label, value, sub, tip) {
     return '<div class="stat"' + (tip ? ' title="' + attr(tip) + '"' : '') + '><div class="stat-label">' + esc(label) +
       (tip ? ' <span class="stat-tip" aria-hidden="true">ⓘ</span>' : '') + '</div><div class="stat-value">' + esc(value) +
-      '</div><div class="stat-sub">' + esc(sub) + '</div></div>';
+      '</div><div class="stat-sub" title="' + attr(sub) + '">' + esc(sub) + '</div></div>';
   }
 
   // ---------- frame map ----------

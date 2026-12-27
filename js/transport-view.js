@@ -157,7 +157,7 @@
 
   function stat(label, value, sub, tip) {
     return '<div class="stat"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><div class="stat-label">' + esc(label) +
-      '</div><div class="stat-value">' + esc(value) + '</div><div class="stat-sub">' + esc(sub || '') + '</div></div>';
+      '</div><div class="stat-value">' + esc(value) + '</div><div class="stat-sub" title="' + esc(sub || '') + '">' + esc(sub || '') + '</div></div>';
   }
 
   function renderHead() {

@@ -61,6 +61,29 @@ Phần vẽ chỉ đọc model này. Tách như vậy để QA kiểm tra số l
    - nhớ trong `localStorage['fs.full.v1']` ('1'/'0'); `setFull` bắn `resize` (30 ms và 300 ms) + sự kiện `fs-full` để canvas/SVG vẽ lại theo bề rộng mới.
    View nào có `max-width` cố định cho vùng nội dung phải để `body.app-full` nới ra; không đặt nút Mở rộng thứ hai trong view.
 
+## Token & thành phần chung (X4, 2026-12-27)
+
+Mọi CSS nằm trong `css/style.css` (không thêm file CSS phụ). Token trong `:root`:
+- Chữ HTML: `--fs-xs .75rem`, `--fs-sm .85rem`, `--fs-md .95rem`, `--fs-lg 1.1rem`, `--fs-h 1.3rem` (H1 màn hẹp, giá trị thẻ số),
+  `--fs-xl 1.6rem` (H1). Cỡ mới phải chọn một bậc này. **Ngoại lệ giữ cỡ riêng**: ô bit/byte (`.bc`, `.bm-*`, `.tg-*`, `.ts-cell`…),
+  frame map `.fm-*`, chữ trong SVG/canvas (px), bảng mã K1/K2 `.pv-ct*` — đổi cỡ dễ lệch chữ.
+- Khoảng cách `--s1..--s5` = 4/8/12/16/24px; bo góc `--r-cell 4px` (ô, ô màu), `--r-ctl 8px` (nút, ô nhập, khối con),
+  `--radius 10px` (card/panel), `99px` chỉ chip.
+- Màu giao diện theo vai: `--bg`, `--surface`/`--surface-2`, `--border`(/`--border-strong`), `--text`, `--muted`, `--accent`/`--accent-soft`.
+  Màu layer/role/kind/trạng thái là dữ liệu, không gom.
+- Bóng (`--shadow`) chỉ cho khối nội dung chính (`.card`, `.detail-card`); thẻ số, khối phụ không bóng. Không `text-transform: uppercase`.
+
+Thành phần dùng chung (đổi kiểu ở một chỗ):
+- **Đầu trang** `.stack-head`: H1 `.stack-title` + một câu `.stack-summary` + dải `.stats` (flex một hàng; thẻ rộng theo nhãn + giá trị,
+  `.stat-sub` một dòng cắt "…", builder phải đặt `title` = chữ đầy đủ). `.eyebrow` phân loại chỉ hiện khi thanh trái không thấy (≤ 820 px hoặc Mở rộng).
+- **Chọn chế độ**: `.seg-group` + `.seg-btn` (`.sim-seg` cùng kiểu). **Chọn biến thể/kịch bản**: chip `.var-chip` (`.sim-tab` cùng kiểu), `is-on` = accent.
+- **Khối giải thích**: `<details class="stack-detail">` gập mặc định; mọi `summary` dùng một kiểu chung (không đặt màu/cursor riêng).
+- **Hướng dẫn "Cách dùng/Cách đọc"**: không đặt trong trang/panel; view gọi `if (window.FSHelp) FSHelp.set(key, title, html)` mỗi lần render
+  (nav.js `clear()` trước khi đổi route; nút `#help-btn` "?" trên topbar, `<dialog id="help-dlg">`).
+- **Panel phải khi chưa chọn gì**: một dòng gợi ý (`.detail-empty.detail-hint`) + thứ thân trang KHÔNG có (chuẩn, liên kết liên quan);
+  không chép tóm tắt / thẻ số / `detail` đã có ở thân trang.
+- **Thanh trái**: chỉ mở mảng + nhóm chứa mục đang xem (lựa chọn mở/gập người dùng đã lưu thắng), tự cuộn mục active vào tầm nhìn; tìm kiếm bung kết quả.
+
 ## Màu theo layer
 
 Định nghĩa token CSS cho `phy, l2, l2_5, l3, l4, tunnel, payload, trailer`, có biến thể sáng/tối
