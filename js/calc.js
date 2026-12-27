@@ -474,7 +474,8 @@
       '<p class="stack-summary calc-purpose">Máy tính này trả lời các câu hỏi khi thiết kế một kết nối: <b>đơn vị truyền dẫn nào chứa được dịch vụ</b> (tốc độ, chuỗi ghép, số nhánh tối đa), ' +
       '<b>gói tin lớn bao nhiêu thì đi được</b> (giới hạn khung Ethernet theo chuẩn, MTU đường đi, phân mảnh, MSS nên đặt) và ' +
       '<b>khai báo tốc độ thì thực nhận bao nhiêu</b> (container VCAT/ODU, policer, thông lượng TCP, bucket). ' +
-      'Mọi số lấy từ dữ liệu chuẩn của ứng dụng (TMUX, STACKS, ETH_LIMITS) và cùng quy tắc với phòng thí nghiệm ghép kênh; giá trị phi chuẩn (jumbo) được ghi rõ.</p></div></section>';
+      'Mọi số lấy từ dữ liệu chuẩn của ứng dụng (TMUX, STACKS, ETH_LIMITS) và cùng quy tắc với phòng thí nghiệm ghép kênh; giá trị phi chuẩn (jumbo) được ghi rõ.</p></div></section>'
+    if (root.CmCalcView && root.TCM) html += root.CmCalcView.tabsHtml('calc');
     if (hasT) {
       html +=
         '<section class="card calc-card" aria-labelledby="c1-t"><div class="section-title"><h2 id="c1-t">1. Đơn vị: tốc độ &amp; chuỗi ghép lên khung đích</h2></div>' +
@@ -885,7 +886,9 @@
     v.addEventListener('input', onInput);
     v.addEventListener('change', onInput);
   }
-  function show() {
+  function show(id, sub) {
+    if (id === 'cm' && root.CmCalcView) { cv.active = false; cv.built = false; root.CmCalcView.show(sub); return; }
+    if (root.CmCalcView) root.CmCalcView.hide();
     cv.active = true;
     cv.st = loadSt();
     build();
@@ -901,7 +904,7 @@
       '<dt>Phân mảnh</dt><dd>IPv4 DF = 0: router chia mảnh bội 8 byte; IPv6 hoặc DF = 1: rớt + ICMP</dd>' +
       '<dt>Khai báo tốc độ</dt><dd>container nhỏ nhất ≥ CIR sau GFP-F; CBS ≈ CIR × RTT / 8</dd></dl>');
   }
-  function hide() { cv.active = false; }
+  function hide() { cv.active = false; if (root.CmCalcView) root.CmCalcView.hide(); }
 
   root.CalcView = { init: init, show: show, hide: hide };
 })(typeof window !== 'undefined' ? window : globalThis);

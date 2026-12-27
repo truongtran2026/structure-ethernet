@@ -422,3 +422,28 @@ Người dùng: "Forced switch trong SNCP có VC-4 và VC-12, mất cả 2 hay 1
 - `monitoring.types[].sees` (tuỳ chọn): câu ngắn "thấy gì / không thấy gì" cho nhãn đầu dò trên sơ đồ.
 - `defect`/`clear-defect` có thêm `svc?`: lỗi chỉ gắn với một luồng (vd TIM do DXC đấu nhầm chỉ s1; s2 cùng sợi vẫn tốt). Thiếu `svc` → áp mọi luồng qua sợi.
 - `expect[].svc?`: dòng expect nói về bộ chọn của luồng nào (fs-p-fail, snc-n-tim, snc-i-ais).
+
+## 8. Công cụ tính Cm – TCM (GD15) — `data/transport-cmcalc.js` → `window.TCM = { presets: [] }`
+
+Thẻ "Tính Cm / ánh xạ CBR" trong `#calc` (frontend chỉ đọc). Mỗi preset = một cách ánh xạ CBR vào OTN theo G.709, người học chọn rồi sửa ppm.
+File KHÔNG đọc TMUX/TMAPS lúc nạp; tốc độ viết bằng biểu thức từ Bảng 7-2/7-3.
+
+```js
+{ id, name, group: "Ethernet" | "SDH" | "Fibre Channel" | "ODU vào khe TS", method: "GMP" | "AMP" | "BMP", order,
+  tmap?: "<id TMAPS>",                    // kịch bản #sim cùng nội dung (nút "Tính kịch bản này"); validator so cm danh định
+  client: { id?: <TMUX>, name, lineKbps /*tốc độ dây*/, code, dataKbps | null, ppm /*dung sai chuẩn*/, note },
+  transcode: null | { name, ratio: [a, b] /*kbps = lineKbps × a/b*/, kbps, note /*cách dựng bit*/, source },
+  mappedKbps,                             // = transcode.kbps nếu có, ngược lại = client.lineKbps
+  server: { id?: <TMUX>, name, oduName, oduKbps, opuKbps, tribKbps? /*tải ODTU khi vào TS*/, ppm, note? },
+  period: { bits, kbps, label, frames? }, // T = bits / (kbps × (1 + ppmS)); khe TS: bits = frames × 122 368 (đa khung)
+  gmp?: { m, P, word, fsBytes, n, cmBits /*14, ODTUCn 10*/, cnd: bool, cndRange? },
+  amp?: { fixedBytes /*luôn là dữ liệu*/, nominalBytes /*JC 00*/, minBytes, maxBytes /*khả năng*/, fsBytes, locked /*BMP*/, jc /*có JC/NJO/PJO*/, justNote? },
+  pt: "0xHH", standard, note, sample?: { ppmC, ppmS, note } }
+```
+- ppmS dương = server nhanh. Worst case như công thức 17-3/17-4: cm,min = cm(1 − ppmC)/(1 + ppmS), cm,max = cm(1 + ppmC)/(1 − ppmS); Cm,min = floor, Cm,max = ceiling.
+- Đơn vị mỗi kỳ = mappedKbps × T / m (GMP) hoặc / 8 (AMP/BMP).
+- AMP: khả năng [minBytes, maxBytes] (OPUk: nominal − 1 … nominal + 1; ODTU12: 15 230 … 15 233 theo Bảng 19-9). BMP: `locked`, server bám client (ppmS := ppmC), byte/khung = nominalBytes với mọi ppm.
+
+Validator kiểm: trường bắt buộc + `standard`, `pt` dạng 0xHH; id client/server (nếu có) tồn tại trong TMUX; `transcode.kbps = lineKbps × ratio`;
+`mappedKbps` đúng; đúng một trong gmp/amp theo method; GMP: P < 2^cmBits và Cm,max ở ppm chuẩn ≤ P; AMP: biên ở ppm chuẩn nằm trong [minBytes, maxBytes];
+BMP: byte/khung danh định = nominalBytes; `tmap` tồn tại và cm khớp TMAPS. Tự kiểm bảng: `_workspace/Y1_transport-expert_tcm-check.cjs`.

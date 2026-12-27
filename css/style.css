@@ -968,6 +968,14 @@ summary:hover { color: var(--accent); }
 .calc-stackbar span[class*="layer-"] { background: var(--ld); }
 .calc-legend { flex-direction: row; flex-wrap: wrap; gap: 4px 16px; font-size: var(--fs-sm); }
 .calc-hdr { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+/* Tính Cm / ánh xạ CBR vào OTN (js/cm-calc.js) */
+.cm-out { display: flex; flex-direction: column; gap: var(--s4); margin-top: var(--s4); }
+.cm-kv { margin: 0; }
+.cm-kv dd { overflow-wrap: anywhere; }
+.cm-steps { gap: var(--s3); }
+.cm-step { border-left: 3px solid var(--accent-soft); padding-left: var(--s3); display: flex; flex-direction: column; gap: var(--s1); }
+.cm-f { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+@media (max-width: 640px) { .cm-kv { grid-template-columns: minmax(0, 1fr); } .cm-kv dd { margin-bottom: var(--s1); } }
 @media (max-width: 640px) {
   .quiz-opts { grid-template-columns: minmax(0, 1fr); }
   .quiz-q { font-size: var(--fs-md); }

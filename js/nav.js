@@ -43,12 +43,14 @@
     var s = decodeURIComponent(String(h || '').replace(/^#/, ''));
     if (!s) return null;
     if (s === 'calc') return { view: 'calc', id: 'calc' };
+    var cm = /^calc\/cm(?:\/(.+))?$/.exec(s);
+    if (cm) return cm[1] ? { view: 'calc', id: 'cm', sub: cm[1] } : { view: 'calc', id: 'cm' };
     var m = /^(t|lab|quiz|sim|line|conn|prot)\/(.+)$/.exec(s);
     // #prot/<scheme>/zoom: mở thẳng màn phóng to sơ đồ (GD14g)
     if (m && m[1] === 'prot' && /\/zoom$/.test(m[2])) return { view: 'prot', id: m[2].replace(/\/zoom$/, ''), sub: 'zoom' };
     return m ? { view: m[1], id: m[2] } : { view: 'ip', id: s };
   }
-  function hashOf(r) { if (r.view === 'calc') return '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/') + (r.sub ? '/' + r.sub : ''); }
+  function hashOf(r) { if (r.view === 'calc') return r.id === 'cm' ? '#calc/cm' + (r.sub ? '/' + r.sub : '') : '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/') + (r.sub ? '/' + r.sub : ''); }
   function keyOf(r) { return r.view + ':' + r.id; }
   function valid(r) { return !!(r && nav.items[keyOf(r)]); }
 
@@ -248,9 +250,11 @@
         }) });
     }
     if (window.CalcView) {
-      nav.domains.push({ key: 'd:calc', name: 'Công cụ', icon: '∑', count: 1,
-        items: [addItem({ view: 'calc', id: 'calc' }, 'Máy tính tốc độ', '', 'máy tính tốc độ calc hiệu suất overhead gfp ethernet tối đa mtu mss phân mảnh policer cir khai báo',
-          'Tốc độ, chuỗi ghép, số nhánh tối đa, GFP-F, hiệu suất stack')] });
+      var calcItems = [addItem({ view: 'calc', id: 'calc' }, 'Máy tính tốc độ', '', 'máy tính tốc độ calc hiệu suất overhead gfp ethernet tối đa mtu mss phân mảnh policer cir khai báo',
+        'Tốc độ, chuỗi ghép, số nhánh tối đa, GFP-F, hiệu suất stack')];
+      if (window.CmCalcView && window.TCM && (window.TCM.presets || []).length) calcItems.push(addItem({ view: 'calc', id: 'cm' }, 'Tính Cm / ánh xạ vào OTN', '',
+        'tính cm gmp amp bmp ppm ánh xạ otn opu odu chèn justification jc ttt chuyển mã sức chứa', 'Cm, ô chèn, JC theo ppm cho từng client CBR'));
+      nav.domains.push({ key: 'd:calc', name: 'Công cụ', icon: '∑', count: calcItems.length, items: calcItems });
     }
   }
 

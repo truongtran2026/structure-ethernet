@@ -170,8 +170,58 @@ for (const lab of LABS) {
   for (const id of [...(lab.roots || []), ...(lab.palette || [])]) if (!MUX[id]) err(`${where}: "${id}" không có trong TMUX`);
 }
 
-console.log(`Frame: ${Object.keys(FR).length}, Unit: ${Object.keys(MUX).length}, Lab: ${LABS.length}, File: ${files.join(", ")}`);
+// Công cụ tính Cm (GD15) – schema mục 8.
+const TCM = ctx.window.TCM, TMAPS = ctx.window.TMAPS || [], tcmRows = [];
+if (TCM) {
+  const seen = new Set();
+  const near = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(b));
+  for (const p of TCM.presets || []) {
+    const w = `TCM "${p.id}"`;
+    if (!p.id || seen.has(p.id)) err(`${w}: id thiếu/trùng`); seen.add(p.id);
+    for (const k of ["name", "group", "standard", "pt"]) if (!p[k]) err(`${w}: thiếu ${k}`);
+    if (!/^0x[0-9A-F]{2}$/.test(p.pt || "")) err(`${w}: pt phải dạng 0xHH`);
+    if (!["GMP", "AMP", "BMP"].includes(p.method)) err(`${w}: method "${p.method}" không hợp lệ`);
+    const c = p.client || {}, s = p.server || {}, pd = p.period || {};
+    if (!c.name || !(c.lineKbps > 0) || !(c.ppm > 0)) err(`${w}: client cần name, lineKbps, ppm`);
+    if (!s.name || !s.oduName || !(s.oduKbps > 0) || !(s.opuKbps > 0) || !(s.ppm > 0)) err(`${w}: server cần name, oduName, oduKbps, opuKbps, ppm`);
+    for (const id of [c.id, s.id]) if (id && !MUX[id]) err(`${w}: id "${id}" không có trong TMUX`);
+    if (!Number.isInteger(pd.bits) || !(pd.kbps > 0) || !pd.label) { err(`${w}: period cần bits (nguyên), kbps, label`); continue; }
+    const tc = p.transcode;
+    if (tc) {
+      if (!tc.name || !tc.source || !Array.isArray(tc.ratio) || tc.ratio.length !== 2) err(`${w}: transcode cần name, ratio [a, b], source`);
+      else if (!near(tc.kbps, c.lineKbps * tc.ratio[0] / tc.ratio[1])) err(`${w}: transcode.kbps ${tc.kbps} ≠ lineKbps × ${tc.ratio[0]}/${tc.ratio[1]}`);
+      if (!near(p.mappedKbps, tc.kbps)) err(`${w}: mappedKbps phải = transcode.kbps`);
+    } else if (!near(p.mappedKbps, c.lineKbps)) err(`${w}: không chuyển mã thì mappedKbps phải = client.lineKbps`);
+    const unitBits = p.gmp ? p.gmp.m : 8;
+    const nom = p.mappedKbps * pd.bits / pd.kbps / unitBits;                // đơn vị client / kỳ, danh định
+    const pc = c.ppm * 1e-6, ps = s.ppm * 1e-6;
+    const lo = nom * (1 - pc) / (1 + ps), hi = nom * (1 + pc) / (1 - ps);
+    if (p.method === "GMP") {
+      const g = p.gmp || {};
+      if (p.amp || ![g.m, g.P, g.n, g.cmBits].every(Number.isInteger) || !g.word) { err(`${w}: GMP cần gmp {m, P, n, cmBits, word} và không có amp`); continue; }
+      if (g.P >= 2 ** g.cmBits) err(`${w}: P = ${g.P} không vừa ${g.cmBits} bit Cm`);
+      if (Math.ceil(hi) > g.P) err(`${w}: Cm,max = ${Math.ceil(hi)} > P = ${g.P} ở ±${c.ppm}/±${s.ppm} ppm`);
+    } else {
+      const a = p.amp || {};
+      if (p.gmp || ![a.fixedBytes, a.nominalBytes, a.minBytes, a.maxBytes, a.fsBytes].every(Number.isInteger)) { err(`${w}: ${p.method} cần amp {fixedBytes, nominalBytes, minBytes, maxBytes, fsBytes} và không có gmp`); continue; }
+      if (!(a.fixedBytes <= a.minBytes && a.minBytes <= a.nominalBytes && a.nominalBytes <= a.maxBytes)) err(`${w}: cần fixedBytes ≤ minBytes ≤ nominalBytes ≤ maxBytes`);
+      if ((p.method === "BMP") !== !!a.locked) err(`${w}: amp.locked phải = (method BMP)`);
+      if (a.locked) { if (Math.abs(nom - a.nominalBytes) > 1e-6) err(`${w}: BMP ${nom} byte/khung ≠ nominalBytes ${a.nominalBytes}`); }
+      else if (lo < a.minBytes || hi > a.maxBytes) err(`${w}: AMP ${lo.toFixed(3)}…${hi.toFixed(3)} byte ở ±${c.ppm}/±${s.ppm} ppm vượt khả năng ${a.minBytes}…${a.maxBytes}`);
+    }
+    if (p.tmap) {
+      const t = TMAPS.find((x) => x.id === p.tmap);
+      if (!t) err(`${w}: tmap "${p.tmap}" không có trong TMAPS`);
+      else { const ref = t.gmp ? t.gmp.cmNom : t.sim?.perFrame?.nom; if (!(Math.abs(ref - nom) < 1e-6)) err(`${w}: cm ${nom} ≠ TMAPS ${p.tmap} ${ref}`); }
+    }
+    if (p.sample && !(Number.isFinite(p.sample.ppmC) && Number.isFinite(p.sample.ppmS))) err(`${w}: sample cần ppmC, ppmS`);
+    tcmRows.push(`  ${p.id.padEnd(24)} ${p.method}  ${nom.toFixed(3)} ${p.gmp ? `từ ${p.gmp.m} bit (P ${p.gmp.P})` : "byte"}`);
+  }
+}
+
+console.log(`Frame: ${Object.keys(FR).length}, Unit: ${Object.keys(MUX).length}, Lab: ${LABS.length}, TCM: ${TCM?.presets?.length || 0}, File: ${files.join(", ")}`);
 for (const [k, s, r] of table) console.log(`  ${k.padEnd(14)} ${s.padEnd(10)} ${r} kbps`);
+if (tcmRows.length) console.log("TCM – cm danh định mỗi kỳ:\n" + tcmRows.join("\n"));
 if (warns.length) console.log(`\nCẢNH BÁO (${warns.length}):\n  - ` + warns.join("\n  - "));
 if (errors.length) { console.log(`\nLỖI (${errors.length}):\n  - ` + errors.slice(0, 80).join("\n  - ")); process.exit(1); }
 console.log("\nOK – dữ liệu truyền dẫn hợp lệ.");

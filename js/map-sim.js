@@ -945,6 +945,13 @@
       localStorage.setItem(key, JSON.stringify(s));
     } catch (err) { /* không có localStorage: lab mở bình thường */ }
   }
+  /** Preset của công cụ tính Cm (window.TCM) khớp kịch bản: preset.tmap = id, hoặc cùng method + client + server. */
+  function cmPresetOf(sc) {
+    var L0 = (root.TCM && root.TCM.presets) || [];
+    return L0.filter(function (p) { return p.tmap === sc.id; })[0] || L0.filter(function (p) {
+      return p.method === methodOf(sc) && p.server && p.server.id === sc.server && p.client && p.client.id === sc.client;
+    })[0] || null;
+  }
   function headHtml(sc, eyebrow, title, summary) {
     var fl = sc ? frameLinks(sc) : [], lab = sc ? labLink(sc) : null;
     var impU = sc && sc.imp && sc.imp.otn && sc.imp.otn.id, impHit = unitInLab(impU);
@@ -957,6 +964,7 @@
         fl.map(function (f) { return '<a class="btn-ghost" href="#t/' + esc(f) + '">Xem khung ' + esc((root.TFRAMES[f] || {}).name || f) + '</a>'; }).join('') +
         (lab ? '<a class="btn-ghost" href="#lab/' + esc(lab.id) + '">Mở lab ' + esc(lab.name || lab.id) + '</a>' : '') +
         (impHit ? '<a class="btn-ghost" data-simlab="' + esc(impHit.lab.id) + '" data-simunit="' + esc(impU) + '" href="#lab/' + esc(impHit.lab.id) + '">Xem ' + esc(nameOfUnit(impU)) + ' trong lab ' + esc(impHit.lab.name || impHit.lab.id) + '</a>' : '') +
+        (cmPresetOf(sc) ? '<a class="btn-ghost" data-simcm="' + esc(cmPresetOf(sc).id) + '" href="#calc/cm/' + esc(cmPresetOf(sc).id) + '">Tính kịch bản này</a>' : '') +
       '</div>' + (sc.standard ? '<p class="muted calc-small">Chuẩn: ' + esc(sc.standard) + '</p>' : '') : '') + '</div></section>';
   }
   function pickerHtml() {
@@ -2107,6 +2115,8 @@
     if (!sv.active) return;
     var lk = e.target.closest && e.target.closest('[data-simlab]');
     if (lk) { seedLab(lk.getAttribute('data-simlab'), lk.getAttribute('data-simunit')); return; } // rồi để liên kết #lab/… chạy
+    var cl = e.target.closest && e.target.closest('[data-simcm]');
+    if (cl) { var q = params(), c = methodOf(sv.sc) === 'BMP' ? q.ppmS : q.ppmC; cl.setAttribute('href', '#calc/cm/' + cl.getAttribute('data-simcm') + '?c=' + c + '&s=' + q.ppmS); return; } // ppm đang kéo
     var pl = e.target.closest && e.target.closest('[data-simpair]');
     if (pl) { seedPair(sv.sc, pl.getAttribute('data-simpair')); return; } // rồi để liên kết #sim/… chạy
     var b = e.target.closest && e.target.closest('[data-sact]');

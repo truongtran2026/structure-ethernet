@@ -217,3 +217,11 @@ Người dùng: MSP 1:n "SD trước, SF sau thì kênh 2 đang ở P, rồi t�
    tiếp pass-through và nút bảng không theo dõi ở pha cuối); không có giá trị byte thứ ba giữa hai dòng liên tiếp của cùng hướng phát (trừ khi giữa chúng có dòng
    chỉ-trạng thái của nút đó hoặc note nêu tên nút). Kịch bản vòng: WTR nhịp CD bị SF-R nhịp AB chiếm → không chuyển mạch ma/dao động. `--engine <file>` chạy với
    bộ máy khác để chứng minh luật bắt được lỗi cũ. `U14_frontend-dev_chrome-preempt.cjs` (msp-1n/t7-5, 1440/1920, Tự do).
+
+## 6. Công cụ tính Cm (GD15, js/cm-calc.js)
+- Route `#calc/cm[/<presetId>?c=<ppm client>&s=<ppm server>]` (nav.js: view `calc`, id `cm`, `sub`); CalcView.show('cm', sub) chuyển cho `CmCalcView`. Tab `.calc-tabs` (var-chip) ở đầu #calc và #calc/cm; mục "Tính Cm / ánh xạ vào OTN" trong nhóm Công cụ (chỉ khi có `window.TCM`).
+- Hàm thuần `CmCalc.compute(preset, {ppmC, ppmS})` (ppm có dấu, dương = nhanh): client thật, server thật, T, bit/byte mỗi kỳ; GMP: cm, Cm ⌊⌋/⌈⌉ + tỉ lệ, cm/Cm min–max ở biên ngược chiều của ppm đã nhập và ở dung sai chuẩn, S = P − Cm, giới hạn ppm khi cm chạm P; AMP: cần bù so với `amp.minBytes…maxBytes` (không giả định ±1; JC 01/11 chỉ hiện khi đúng ±1, còn lại đọc `amp.justNote`), tần suất, `over65`; BMP (`method` BMP hoặc `amp.locked`): ppmS := ppmC, byte/kỳ = danh định, `amp.jc === false` thì không nói JC. Kết luận tách Sức chứa / Chuẩn.
+- Bài mẫu = preset có `sample` ({ppmC, ppmS, note}). Ô "Server / cách ánh xạ" = các preset cùng `client.name`. Nút "Biên chuẩn" = client +ppm chuẩn, server −ppm chuẩn (worst case cm cao).
+- #sim: nút "Tính kịch bản này" khi có preset `tmap` = id kịch bản (dự phòng: method + client.id + server.id), href điền ppm đang kéo lúc bấm.
+- Số: kbit/s đủ chữ số (không fmtRate), T 6 chữ số thập phân. fmtNum dùng U+202F → test so chữ phải chuẩn hoá khoảng trắng.
+- Kiểm: `_workspace/Y2_frontend-dev_cmcalc-test.cjs` (data thật hoặc `--sample`), `_workspace/Y2_frontend-dev_chrome.cjs`.
