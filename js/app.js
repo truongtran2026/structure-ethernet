@@ -160,8 +160,9 @@
       '<p>Ứng dụng đọc dữ liệu từ <code>data/headers-*.js</code> và <code>data/stacks.js</code>. ' +
       'Hiện chưa có stack nào được nạp — có thể các file dữ liệu chưa được tạo hoặc bị lỗi cú pháp.</p></div>';
     $('#framemap').innerHTML = '';
+    $('#ip-extra').innerHTML = ''; $('#tree-tools').innerHTML = '';
     $('#tree').innerHTML = '';
-    $('#detail').innerHTML = renderHelp();
+    setHelp(); $('#detail').innerHTML = '';
   }
 
   // ---------- render chính ----------
@@ -171,17 +172,21 @@
       $('#alerts').innerHTML = loadAlerts() + '<div class="alert alert--error"><strong>Lỗi khi tính cấu trúc stack “' +
         esc(app.current.id) + '”:</strong> ' + esc(app.buildError && app.buildError.message) + '</div>';
       $('#stack-head').innerHTML = ''; $('#framemap').innerHTML = ''; $('#tree').innerHTML = '';
-      $('#detail').innerHTML = renderHelp();
+      $('#ip-extra').innerHTML = ''; $('#tree-tools').innerHTML = '';
+      setHelp(); $('#detail').innerHTML = '';
       return;
     }
     if (app.state.selected && !app.model.index[app.state.selected]) app.state.selected = null;
     $('#alerts').innerHTML = loadAlerts() + modelAlerts();
     $('#stack-head').innerHTML = renderHead();
     $('#framemap').innerHTML = renderFrameMap();
+    $('#ip-extra').innerHTML = renderExtra();
+    $('#tree-tools').innerHTML = renderToolbar();
     var top = roleMode() ? app.runs : app.model.nodes;
     $('#tree').innerHTML = top.map(function (n) { return renderNode(n, 1); }).join('') ||
       '<p class="muted">Stack này chưa có header nào.</p>';
     renderDetail();
+    setHelp();
     restoreFocus();
     layoutRoleBand();
     applyHighlight(app.hl);
@@ -215,12 +220,6 @@
 
   function renderHead() {
     var st = app.current, t = app.model.totals;
-    var base = st.compareTo && app.stacks.filter(function (s) { return s.id === st.compareTo; })[0];
-    var levelBtns = LEVELS.map(function (L) {
-      var on = app.state.level === L.n;
-      return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-level="' + L.n + '" title="' + attr(L.hint) +
-        '" aria-pressed="' + on + '">' + esc(L.label) + '</button>';
-    }).join('');
     return '' +
       '<div class="head-top">' +
         (st.category ? '<span class="eyebrow">' + esc(st.category) + '</span>' : '') +
@@ -235,21 +234,36 @@
           num(t.frameBytes) + ' − ' + num(t.compare.frameBytes) + ' byte (frame mặc định của stack gốc)',
           'Chi phí đóng gói thực: kích thước frame hiện tại trừ kích thước frame mặc định của "' + t.compare.name + '" (cùng cách tính, không tính phần chỉ có trên dây).') : '') +
         stat('Payload', num(t.payloadBytes) + ' byte', 'chỉnh độ dài ở panel chi tiết') +
-        stat('Số header', String(t.headerCount), 'không tính payload') +
-      '</div>' +
-      renderVariantCard() +
+      '</div>';
+  }
+
+  /** Dưới bản đồ frame: biến thể kích thước (gọn) + giải thích stack (gập). */
+  function renderExtra() {
+    var st = app.current;
+    var base = st.compareTo && app.stacks.filter(function (s) { return s.id === st.compareTo; })[0];
+    return renderVariantCard() +
       (st.detail ? '<details class="stack-detail"><summary>Giải thích stack này</summary><p>' + esc(st.detail) + '</p>' +
         (base ? '<p class="muted">So sánh với <a href="#' + attr(base.id) + '">' + esc(base.name) + '</a>: header được thêm có nhãn <span class="badge badge--add">+ thêm</span>.</p>' : '') +
-        '</details>' : '') +
-      '<div class="toolbar" role="toolbar" aria-label="Cấp hiển thị">' +
-        (app.model.hasRoles ? '<span class="toolbar-label">Nhóm theo</span>' +
+        '</details>' : '');
+  }
+
+  /** Một hàng điều khiển gắn ngay trên cây "Cấu trúc chi tiết". */
+  function renderToolbar() {
+    var levelBtns = LEVELS.map(function (L) {
+      var on = app.state.level === L.n;
+      return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-level="' + L.n + '" title="' + attr(L.hint) +
+        '" aria-pressed="' + on + '">' + esc(L.label) + '</button>';
+    }).join('');
+    // .tb-item giữ nhãn và nhóm nút của nó trên cùng một dòng khi hàng phải xuống dòng
+    return '<div class="toolbar tree-tools" role="toolbar" aria-label="Cách hiển thị cây">' +
+        (app.model.hasRoles ? '<span class="tb-item"><span class="toolbar-label">Nhóm theo</span>' +
           '<div class="seg-group" role="group" aria-label="Nhóm theo">' + GROUPBY.map(function (g) {
             var on = (roleMode() ? 'role' : 'struct') === g.id;
             return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-groupby="' + g.id + '" title="' + attr(g.hint) +
               '" aria-pressed="' + on + '">' + esc(g.label) + '</button>';
-          }).join('') + '</div>' : '') +
-        '<span class="toolbar-label">Cấp hiển thị</span>' +
-        '<div class="seg-group">' + levelBtns + '</div>' +
+          }).join('') + '</div></span>' : '') +
+        '<span class="tb-item"><span class="toolbar-label">Cấp hiển thị</span>' +
+        '<div class="seg-group" role="group" aria-label="Cấp hiển thị">' + levelBtns + '</div></span>' +
         '<button type="button" class="btn-ghost" data-action="reset" title="Xoá mọi thay đổi thu gọn/bật tắt/độ dài của stack này">Khôi phục mặc định</button>' +
       '</div>';
   }
@@ -501,13 +515,11 @@
           '" data-vid="' + attr(v.id) + '" aria-pressed="' + on + '" title="' + attr(v.note || '') + '">' + esc(v.name) +
           ' <span class="var-chip-sz">· ' + esc(variantBytesTxt(v)) + '</span></button>';
       }).join('') + (custom ? '<span class="var-chip is-on is-custom" title="Cấu hình hiện tại không trùng biến thể nào">Tuỳ chỉnh <span class="var-chip-sz">· ' + esc(num(n.bits / 8)) + ' B</span></span>' : '');
-      return '<div class="vc-row" data-hl="' + attr(n.path) + '"><div class="vc-head"><b class="vc-name">' + esc(name) + '</b>' +
-        '<span class="vc-size">hiện tại <b>' + esc(fmtBytes(n.bits)) + '</b></span></div>' +
+      return '<div class="vc-row" data-hl="' + attr(n.path) + '"><b class="vc-name" title="Hiện tại ' + attr(fmtBytes(n.bits)) + '">' + esc(name) + '</b>' +
         '<div class="var-bar vc-chips" role="group" aria-label="Biến thể của ' + attr(n.name) + '">' + chips + '</div></div>';
     }).join('');
     return '<section class="card var-card" aria-label="Biến thể kích thước header">' +
-      '<div class="section-title"><h2>Biến thể kích thước header</h2></div>' +
-      '<p class="vc-lead">Bấm một biến thể để xem header thay đổi thế nào — các bit cờ/IHL/Data Offset và kích thước frame cập nhật theo.</p>' +
+      '<div class="section-title"><h2>Biến thể kích thước header</h2><span class="muted">bấm để áp dụng, kích thước frame cập nhật theo</span></div>' +
       rows + '</section>';
   }
 
@@ -661,22 +673,23 @@
   function selCls(n) { return app.state.selected === n.path ? ' is-sel' : ''; }
 
   // ---------- panel chi tiết ----------
-  function renderHelp() {
-    return '<div class="detail-empty"><h2>Cách dùng</h2><ol>' +
+  /** "Cách dùng" của trang IP: đăng ký vào nút ? trên thanh trên (FSHelp trong nav.js). */
+  function setHelp() {
+    if (!window.FSHelp) return;
+    window.FSHelp.set('ip', 'Cách dùng trang IP/Ethernet', '<ol>' +
       '<li>Chọn một loại frame ở danh sách bên trái.</li>' +
-      '<li>Dùng <b>Cấp hiển thị</b> để xem tổng thể (thu gọn) hoặc chi tiết (bung).</li>' +
-      '<li>Bấm ▸ để bung từng nhóm, header hoặc nhóm trường; bấm ô ⊞ trong sơ đồ bit để bung nhóm đó.</li>' +
-      '<li>Chọn một dòng hoặc một ô để xem giải thích ở đây.</li>' +
-      '<li>Bàn phím: ↑/↓ di chuyển, ←/→ thu/bung, Enter chọn, Space thu/bung.</li></ol></div>';
+      '<li>Bản đồ frame cho thấy mỗi header chiếm bao nhiêu byte; bấm một đoạn để xem chi tiết.</li>' +
+      '<li>Dùng <b>Cấp hiển thị</b> (trên cây Cấu trúc chi tiết) để xem tổng thể (thu gọn) hoặc chi tiết (bung).</li>' +
+      '<li>Bấm ▸ để bung, ▾ để thu gọn từng nhóm, header hoặc nhóm trường; bấm ô ⊞ trong sơ đồ bit để bung nhóm đó.</li>' +
+      '<li>Chọn một dòng hoặc một ô để xem giải thích ở bảng chi tiết.</li>' +
+      '<li>Bàn phím: ↑/↓ di chuyển, ←/→ thu/bung, Enter chọn, Space thu/bung.</li></ol>');
   }
 
   function renderDetail() {
     var el = $('#detail');
     var n = app.state.selected && app.model.index[app.state.selected];
     if (!n) {
-      var st = app.current;
-      el.innerHTML = '<div class="detail-card"><span class="eyebrow">Stack</span><h2>' + esc(st.name || st.id) + '</h2>' +
-        (st.detail ? '<p>' + esc(st.detail) + '</p>' : '') + '</div>' + renderHelp();
+      el.innerHTML = '<p class="detail-empty detail-hint">Bấm một header, field hoặc ô trên bản đồ frame để xem giải thích ở đây.</p>';
       return;
     }
     var html = '';

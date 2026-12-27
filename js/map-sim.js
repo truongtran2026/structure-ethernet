@@ -1006,8 +1006,9 @@
       'Chế độ Thực tế: lưới là toàn bộ vùng tải chuẩn (thu nhỏ, mỗi ô vẽ gộp nhiều byte) — bù chỉ đổi 1 ô trong hàng chục nghìn, nên dùng kính lúp, bộ đếm và nhật ký. ';
     var P0 = sv.P;
     if (!toy && P0 && P0.block66) g += 'Kính lúp có thêm thước khối 66B: mỗi khối là một đoạn dài 66 bit, 2 bit đầu (đậm) là sync header. ';
-    return '<div class="sim-guide"><b>Nhìn vào đâu.</b> ' + esc(g) + esc(toy ? (P0 && P0.noJust && P0.block66 ? LOOK_66 : METHOD_LOOK[m] || '') : '') + '</div>';
+    return '<p><b>Nhìn vào đâu.</b> ' + esc(g) + esc(toy ? (P0 && P0.noJust && P0.block66 ? LOOK_66 : METHOD_LOOK[m] || '') : '') + '</p>' + MODES_HELP;
   }
+  var MODES_HELP = '<p><b>Minh hoạ</b>: khung nhỏ cùng luật, ppm phóng đại để thấy bù mỗi vài khung. <b>Thực tế</b>: lưới đúng kích thước chuẩn (thu nhỏ khi vẽ), kính lúp xem từng byte.</p>';
 
   /** Thanh chọn chế độ Minh hoạ / Thực tế. */
   function modeBar(P) {
@@ -1053,7 +1054,7 @@
   function build() {
     var sc = sv.sc, P = sv.P, m = P.method, toy = sv.mode === 'toy';
     var html = headHtml(sc, 'Mô phỏng ánh xạ · ' + (m === 'PDH-BIT' ? 'PDH chèn bit' : m), sc.name || sc.id, sc.summary || METHOD_HINT[m] || '') +
-      pickerHtml() + modeBar(P) + guideHtml(m, toy) + diffHtml(sc) +
+      pickerHtml() + modeBar(P) + diffHtml(sc) +
       (P.errors.length ? '<div class="alert alert--warn">' + P.errors.map(esc).join('<br>') + '</div>' : '') +
       controlsHtml(P, toy);
     if (toy) {
@@ -1087,6 +1088,7 @@
     $('#view-sim').innerHTML = html;
     readColors();
     renderDetail(sv.realP);
+    if (window.FSHelp) FSHelp.set('sim', 'Cách đọc', guideHtml(m, toy));
     updatePpmFx();
   }
 
@@ -1131,8 +1133,6 @@
     var set = compareSet();
     var html = headHtml(null, 'Mô phỏng ánh xạ · So sánh', 'So sánh AMP · BMP · GMP', 'Ba bộ ghép chạy song song với CÙNG một độ lệch clock client, cùng khung đồ chơi 4 × 16 byte, để thấy mỗi cách xử lý lệch tốc độ khác nhau thế nào.') +
       pickerHtml() +
-      '<div class="sim-guide"><b>Nhìn vào đâu.</b> Kéo thanh ppm rồi so ba thanh bộ đệm: <b>AMP</b> để bộ đệm trôi tới ngưỡng rồi bù đúng 1 byte qua NJO/PJO (JC đổi); ' +
-        '<b>BMP</b> lấy đồng hồ server từ client nên bộ đệm đứng yên, JC luôn 00; <b>GMP</b> mỗi khung báo Cm và rải ô chèn đều — bù mịn từng khung, bộ đệm gần như không đổi.</div>' +
       '<section class="card sim-card" data-zoomctl><div class="section-title"><h2>Điều khiển chung</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
         '<div class="sim-controls">' + runButtons() + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, cả ba)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
         '<p class="muted calc-small">Đồng hồ server giữ danh định. Mỗi làn phóng đại ppm theo kích thước khung thật của nó (ghi ở đầu làn) nên số lần bù mỗi khung giống thực tế. ' +
@@ -1148,6 +1148,9 @@
     sv.lanes.forEach(function (L, i) { var e = $('#view-sim [data-lane-sc="' + i + '"]'); if (e) e.textContent = 'ppm ×' + fmtN(L.P.ppmScale, 0) + ' · ' + (L.P.locked ? 'server bám client' : 'đồng hồ riêng'); });
     document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">So sánh</span><h2>AMP · BMP · GMP</h2>' +
       ['AMP', 'BMP', 'GMP'].map(function (k) { return '<p><b>' + k + '</b>: ' + esc(METHOD_HINT[k]) + '</p>'; }).join('') + '</div>';
+    if (window.FSHelp) FSHelp.set('sim', 'Cách đọc',
+      '<p><b>Nhìn vào đâu.</b> Kéo thanh ppm rồi so ba thanh bộ đệm: <b>AMP</b> để bộ đệm trôi tới ngưỡng rồi bù đúng 1 byte qua NJO/PJO (JC đổi); ' +
+      '<b>BMP</b> lấy đồng hồ server từ client nên bộ đệm đứng yên, JC luôn 00; <b>GMP</b> mỗi khung báo Cm và rải ô chèn đều — bù mịn từng khung, bộ đệm gần như không đổi.</p>');
   }
 
   function updatePpmFx() {
@@ -1202,7 +1205,7 @@
     if (P.ohOut.length || (sc.oh || []).length) {
       h += '<h3>Overhead liên quan</h3><ul class="plain calc-small">' + (sc.oh || []).map(function (o) { return '<li><b>' + esc(o.abbr || 'OH') + '</b> ' + esc(placeText(o)) + (o.note ? ' — ' + esc(o.note) : '') + '</li>'; }).join('') + '</ul>';
     }
-    h += '<h3>Hai chế độ</h3><p class="muted calc-small"><b>Minh hoạ</b>: khung nhỏ cùng luật, ppm phóng đại để thấy bù mỗi vài khung. <b>Thực tế</b>: lưới đúng kích thước chuẩn (thu nhỏ khi vẽ), kính lúp xem từng byte.</p></div>';
+    h += '</div>';
     document.getElementById('detail').innerHTML = h;
   }
   /** Panel khối 66B: quy tắc căn 2 bit, bộ xáo trộn, khối RC và chuỗi tốc độ (theo sc.block66). */

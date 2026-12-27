@@ -937,7 +937,7 @@
     if (side === 'persp') {
       var scene = perspPinoutScene(p, pins).svg;
       h += '<section class="card" aria-labelledby="cf-t"><div class="section-title"><h2 id="cf-t">Phối cảnh cắm</h2><span class="muted">rê/nhấn vào chân · bấm con mắt để xem hình phẳng</span></div>' +
-        '<div class="cpv-wrap">' + scene + '</div>' + perspNote(b, pg2) + groupLegend(p, pins, gmap) + '</section>';
+        '<div class="cpv-wrap">' + scene + '</div>' + perspNote(b) + groupLegend(p, pins, gmap) + '</section>';
       h += pinTable(p, pins, gmap, vid);
       h += explain(p.detail, p.standard, b);
       h += usedBy(p);
@@ -1268,12 +1268,9 @@
     return '<section class="card" aria-labelledby="cpv-t"><div class="section-title"><h2 id="cpv-t">Phối cảnh</h2><span class="muted">bấm con mắt để xem hình phẳng</span></div>' +
       '<div class="cpv-wrap">' + svg + '</div><p class="muted cpv-note">' + esc(note) + '</p></section>';
   }
-  /** Lời giải thích dưới cảnh phối cảnh của trang sơ đồ chân. */
-  function perspNote(b, g) {
-    return '<div class="corient"><p><strong>Cách đọc:</strong> bên trái là đầu cáp (' + esc(GENDER_SHORT[g.plug] || g.plug) + ') cầm trên tay, dây ra phía sau; bên phải là ổ (' +
-      esc(GENDER_SHORT[g.dev] || g.dev) + ') trên vỏ thiết bị. Hai mặt cắm quay vào nhau, đẩy theo mũi tên “hướng cắm”.</p>' +
-      '<p class="muted">Mỗi mặt cắm hiện đúng như khi đứng trước nó nhìn vào; đường nét đứt nối hai chân cùng số — chân 1 của đầu cáp chạm chân 1 của ổ (rê chuột vào một chân để thấy đường của chân đó). ' +
-      'Bấm con mắt “Nhìn từ mặt cắm” hoặc “Nhìn từ phía hàn” để chuyển sang hình phẳng có đánh dấu chỗ bạn đứng.' + (b.face && b.face.orientation ? ' Hướng trong dữ liệu: ' + esc(b.face.orientation) : '') + '</p></div>';
+  /** Ghi chú dưới cảnh phối cảnh: chỉ dữ liệu của thân đầu nối; cách đọc nằm ở nút "?". */
+  function perspNote(b) {
+    return b.face && b.face.orientation ? '<p class="muted cpv-note">Hướng trong dữ liệu: ' + esc(b.face.orientation) + '</p>' : '';
   }
   function endCard(E) {
     var p = E.p, g = E.end.gender;
@@ -1385,26 +1382,28 @@
     var s = '';
     if (cv.kind === 'pinout') s = detailPinout(pinoutById(cv.id));
     else if (cv.kind === 'cable') s = detailCable(cableById(cv.id));
-    else s = '<div class="detail-card"><span class="eyebrow">Đấu nối</span><h2>Chuyển đổi</h2><p>Chỉ liệt kê cách nối <b>thụ động</b>. ' +
+    else s = '<div class="detail-card"><span class="eyebrow">Đấu nối</span><h2>Chuyển đổi</h2><p>' +
       'Nối hai chuẩn tín hiệu khác nhau (USB ↔ RS-232, RS-232 ↔ RS-485, USB ↔ TTL) cần mạch có IC, không chế bằng dây được.</p></div>';
-    el.innerHTML = s + help();
+    el.innerHTML = s;
+    if (window.FSHelp) FSHelp.set('conn', 'Cách đọc', help());
   }
   function help() {
-    return '<div class="detail-empty"><h2>Cách đọc</h2><ol>' +
+    return '<ol>' +
       '<li><b>Phối cảnh cắm</b>: hình nghiêng đầu cáp cắm vào ổ, cho biết mặt nào là mặt cắm, mặt nào là phía hàn. Bấm con mắt để sang hình phẳng.</li>' +
       '<li><b>Mặt cắm</b> là mặt bạn nhìn khi sắp cắm; <b>phía hàn</b> là mặt sau, nơi hàn dây — hai hình là ảnh gương của nhau.</li>' +
       '<li>Đầu đực (chân) và đầu cái (lỗ) nhìn từ mặt cắm cũng là ảnh gương, vì khi cắm hai mặt úp vào nhau.</li>' +
       '<li>Hướng tín hiệu tính từ thiết bị mang sơ đồ chân (vd. DTE): “Ra” ở DTE là “Vào” ở DCE.</li>' +
-      '<li>Rê chuột hoặc nhấn vào chân/dây để tô sáng hàng tương ứng trong bảng.</li></ol></div>';
+      '<li>Rê chuột hoặc nhấn vào chân/dây để tô sáng hàng tương ứng trong bảng.</li>' +
+      '<li>Trong cảnh phối cảnh: bên trái là đầu cáp cầm trên tay, dây ra phía sau; bên phải là ổ trên vỏ thiết bị. Hai mặt cắm quay vào nhau, đẩy theo mũi tên “hướng cắm”. ' +
+      'Mỗi mặt cắm hiện đúng như khi đứng trước nó nhìn vào; đường nét đứt nối hai chân cùng số (chân 1 của đầu cáp chạm chân 1 của ổ).</li>' +
+      '<li>Bấm con mắt “Nhìn từ mặt cắm” hoặc “Nhìn từ phía hàn” để chuyển sang hình phẳng có đánh dấu chỗ bạn đứng.</li></ol>';
   }
   function detailPinout(p) {
     if (!p) return '';
     var b = bodyOf(p), pins = mergedPins(p, cv.st.variant[p.id] || ''), pm = pinMap(pins), gmap = groupMap(p);
     var pin = cv.sel && cv.sel.indexOf('p:') === 0 ? pm[cv.sel.slice(2)] : null;
     if (!pin) {
-      return '<div class="detail-card"><span class="eyebrow">Sơ đồ chân</span><h2>' + esc(p.name || p.id) + '</h2>' +
-        '<dl class="kv"><dt>Thân</dt><dd>' + esc(b ? b.name : p.body) + '</dd>' + (p.role ? '<dt>Vai trò</dt><dd>' + esc(ROLE_HINT[p.role] || p.role) + '</dd>' : '') +
-        '<dt>Chuẩn</dt><dd>' + esc(p.standard || '–') + '</dd></dl><p class="muted">Chọn một chân để xem chi tiết.</p></div>';
+      return '<div class="detail-card"><p class="muted">Bấm một chân để xem chi tiết.</p></div>';
     }
     var g = gmap[pin.pin], d = DIR[pin.dir];
     var conn = cablesFor(p.id).map(function (c) {
@@ -1446,12 +1445,7 @@
         (pin.name ? '<p class="lead">' + esc(pin.name) + '</p>' : '') + '<dl class="kv"><dt>Hướng</dt><dd>' + dirHtml(pin) + '</dd></dl>' + (pin.desc ? '<p>' + esc(pin.desc) + '</p>' : '') +
         (E.p ? '<p><a href="#conn/' + esc(encodeURIComponent(E.p.id)) + '">Mở sơ đồ chân ' + esc(E.p.name || E.p.id) + '</a></p>' : '') + '</div>';
     }
-    return '<div class="detail-card"><span class="eyebrow">' + esc((KIND[c.kind] || { name: c.kind }).name) + '</span><h2>' + esc(c.name || c.id) + '</h2>' +
-      (c.vendor ? '<p><span class="badge badge--unv">Theo hãng, không phải chuẩn</span></p>' : '') +
-      '<dl class="kv"><dt>Đầu A</dt><dd>' + esc(A.p ? A.p.name : c.a.pinout) + ' · ' + esc(GENDER_SHORT[c.a.gender] || c.a.gender) + '</dd>' +
-      (B ? '<dt>Đầu B</dt><dd>' + esc(B.p ? B.p.name : c.b.pinout) + ' · ' + esc(GENDER_SHORT[c.b.gender] || c.b.gender) + '</dd>' : '') +
-      '<dt>Số dây</dt><dd>' + (c.wires || []).length + '</dd>' + (c.standard ? '<dt>Nguồn</dt><dd>' + esc(c.standard) + '</dd>' : '') + '</dl>' +
-      '<p class="muted">Chọn một dây hoặc một chân để xem chi tiết.</p></div>';
+    return '<div class="detail-card"><p class="muted">Bấm một dây hoặc một chân để xem chi tiết.</p></div>';
   }
 
   // ---------- tương tác ----------

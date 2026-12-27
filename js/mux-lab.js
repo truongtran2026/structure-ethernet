@@ -131,6 +131,7 @@
       '<section class="card" aria-label="Bộ đếm theo loại">' + renderCounters(t) + '</section>' +
       '<section class="card" aria-label="Đóng gói từng bước">' + renderSteps() + '</section>';
     if (lb.sel) showUnit(lb.sel, true); else renderDetailIntro();
+    if (window.FSHelp) FSHelp.set('lab', 'Cách dùng', helpHtml());
     window.scrollTo(0, scrollY);
     var fresh = v.querySelector('.is-new');
     if (fresh && fresh.scrollIntoView) { var r = fresh.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) fresh.scrollIntoView({ block: 'nearest' }); }
@@ -729,10 +730,11 @@
 
   // ---------- panel chi tiết ----------
   function renderDetailIntro() {
-    var lab = lb.lab;
-    document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">Phòng thí nghiệm</span><h2>' + esc(lab.name) + '</h2>' +
-      (lab.intro ? '<p>' + esc(lab.intro) + '</p>' : '') + '</div>' +
-      '<div class="detail-empty"><h2>Cách dùng</h2><ol>' +
+    document.getElementById('detail').innerHTML = '<div class="detail-card"><p class="muted">Bấm tên một đơn vị để xem chi tiết ở đây.</p></div>';
+  }
+
+  function helpHtml() {
+    return '<ol>' +
       '<li>Chọn <b>khung đích</b> (vd STM-1).</li>' +
       '<li><b>Kéo</b> một đơn vị (E1, E3, TU-12…) vào ô trống hoặc vào một hộp. Trên điện thoại: bấm đơn vị rồi bấm ô.</li>' +
       '<li>Thả bậc thấp vào bậc cao: các bước trung gian tự dựng, thông báo nêu overhead từng bước.</li>' +
@@ -741,7 +743,7 @@
       '<li>OTN: OPU có lựa chọn <b>“Ghép TS”</b> — bể TS (khe nhánh) cho trộn ODU0/ODU1/ODU2/ODUflex…; mỗi con được cấp các TS trống thấp nhất (thanh ô màu). Thiếu TS thì bị từ chối kèm số TS còn trống; gỡ con (×) trả lại TS.</li>' +
       '<li>Ethernet qua SDH: thả <b>VCG</b> (VC-4-7v, VC-12-46v…) hoặc thả thẳng Ethernet — lab chọn VCG vừa với khung và rải thành viên vào VC trống bất kỳ (nhãn VCG#·SQ). Gỡ một thành viên (×) để thấy <b>LCAS</b>: dung lượng giảm, báo còn đủ/không đủ cho client.</li>' +
       '<li>Luồng PDH (E1, E2, E3, E4) mặc định là <b>nguyên khối</b> (client). Ô chọn của nó có “Nguyên khối (client)” và các phương án (vd 4×E2) — chọn để mở xem bên trong.</li>' +
-      '<li>Bấm tên một đơn vị để xem chi tiết ở đây. Trạng thái tự lưu trong trình duyệt.</li></ol></div>';
+      '<li>Bấm tên một đơn vị để xem chi tiết ở đây. Trạng thái tự lưu trong trình duyệt.</li></ol>';
   }
 
   function showUnit(id, quiet) {

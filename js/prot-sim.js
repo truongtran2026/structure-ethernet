@@ -4392,10 +4392,10 @@
     sm.k = k; smRender();
   }
 
-  // ---------- bố cục rộng: ẩn điều hướng, ngăn kéo Hướng dẫn ----------
+  // ---------- bố cục rộng: ẩn điều hướng, ngăn kéo Thuật ngữ ----------
   function wideBtnsHtml() {
     return '<span class="pv-wbtns"><button type="button" class="btn-ghost btn-sm" data-pact="abbr" title="Quy tắc đọc mã: phần đầu + hậu tố">Aa Cách đọc viết tắt</button>' +
-      '<button type="button" class="btn-ghost btn-sm" data-pact="help" aria-pressed="' + !!pv.help + '" title="Cách dùng và thuật ngữ">ⓘ Hướng dẫn</button></span>';
+      '<button type="button" class="btn-ghost btn-sm" data-pact="help" aria-pressed="' + !!pv.help + '" title="Thuật ngữ của chuyển mạch bảo vệ">ⓘ Thuật ngữ</button></span>';
   }
   function applyWide() {
     var app = document.getElementById('app'); if (!app) return;
@@ -4410,12 +4410,12 @@
     var T = TP(), gl = (T.glossary || []).filter(Boolean);
     document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">Chuyển mạch bảo vệ</span><h2>' + esc(sc ? sc.name : 'So sánh') + '</h2>' +
       (sc && sc.standard ? '<p class="muted">Chuẩn: ' + esc(sc.standard) + '</p>' : '') + '</div>' +
-      '<div class="detail-empty"><h2>Cách dùng</h2><ol>' +
+      (gl.length ? '<div class="detail-empty"><h2>Thuật ngữ</h2><dl class="pv-gl">' + gl.map(function (g) { return '<dt>' + esc(g.abbr) + (g.name && g.name !== g.abbr ? ' <span class="muted">· ' + esc(g.name) + '</span>' : '') + '</dt><dd>' + esc(g.desc || '') + '</dd>'; }).join('') + '</dl></div>' : '');
+    if (window.FSHelp) FSHelp.set('prot', 'Cách dùng', '<ol>' +
       '<li>Bấm một sợi trên sơ đồ → chọn <b>Cắt</b>, <b>SD</b> hoặc <b>Sửa</b>. Đồng hồ chạy chậm (mặc định ×1 000: 1 ms mô phỏng = 1 s thật).</li>' +
       '<li>Chấm tròn là lưu lượng: xanh trên W, cam trên P. Ô chữ nhỏ là byte APS đang bay; “2/3” = đang đếm khung để chấp nhận.</li>' +
       '<li>Ở mỗi nút: cần gạt = bộ chọn (selector); vạch vàng = cầu (bridge); cung ↺ = vòng lại (ring switch).</li>' +
-      '<li>“Từng bước” xử lý đúng một mốc sự kiện; “Ví dụ chuẩn” chạy kịch bản trong chuẩn và đối chiếu từng byte.</li></ol></div>' +
-      (gl.length ? '<div class="detail-empty"><h2>Thuật ngữ</h2><dl class="pv-gl">' + gl.map(function (g) { return '<dt>' + esc(g.abbr) + (g.name && g.name !== g.abbr ? ' <span class="muted">· ' + esc(g.name) + '</span>' : '') + '</dt><dd>' + esc(g.desc || '') + '</dd>'; }).join('') + '</dl></div>' : '');
+      '<li>“Từng bước” xử lý đúng một mốc sự kiện; “Ví dụ chuẩn” chạy kịch bản trong chuẩn và đối chiếu từng byte.</li></ol>');
   }
 
   // ---------- trang So sánh ----------

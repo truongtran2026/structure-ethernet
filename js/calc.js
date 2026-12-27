@@ -890,7 +890,8 @@
     cv.st = loadSt();
     build();
     document.getElementById('detail').innerHTML =
-      '<div class="detail-card"><span class="eyebrow">Máy tính tốc độ</span><h2>Cách đọc</h2>' +
+      '<div class="detail-card"><p class="muted">Cách tính từng con số: bấm nút “? Cách dùng” ở thanh trên.</p></div>';
+    if (window.FSHelp) FSHelp.set('calc', 'Cách đọc',
       '<p>Mọi số tính từ dữ liệu <code>TMUX</code> / <code>STACKS</code> bằng đúng logic của phòng thí nghiệm ghép kênh (số tối đa, chuỗi đóng gói, kế toán overhead).</p>' +
       '<dl class="kv"><dt>Tốc độ</dt><dd>byte/125 µs × 64 kbit/s (SDH) hoặc rateKbps (PDH, OTN, Ethernet)</dd>' +
       '<dt>Hiệu suất</dt><dd>tải client ÷ tốc độ cấp đang xét</dd>' +
@@ -898,7 +899,7 @@
       '<dt>Stack IP</dt><dd>payload ÷ kích thước frame (không tính preamble/SFD, IFG); vượt MTU → tính trên mọi mảnh</dd>' +
       '<dt>MTU</dt><dd>phần nằm trong khung lớp 2 (sau MAC/VLAN, trước FCS); MSS = MTU người dùng − IP − 20</dd>' +
       '<dt>Phân mảnh</dt><dd>IPv4 DF = 0: router chia mảnh bội 8 byte; IPv6 hoặc DF = 1: rớt + ICMP</dd>' +
-      '<dt>Khai báo tốc độ</dt><dd>container nhỏ nhất ≥ CIR sau GFP-F; CBS ≈ CIR × RTT / 8</dd></dl></div>';
+      '<dt>Khai báo tốc độ</dt><dd>container nhỏ nhất ≥ CIR sau GFP-F; CBS ≈ CIR × RTT / 8</dd></dl>');
   }
   function hide() { cv.active = false; }
 

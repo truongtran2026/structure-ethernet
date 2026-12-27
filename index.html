@@ -6,6 +6,8 @@
   <title>Frame Structure — Cấu trúc khung</title>
   <meta name="color-scheme" content="light dark">
   <link rel="stylesheet" href="css/style.css?v=20261225a">
+  <link rel="stylesheet" href="css/p1-global.css?v=20261227a">
+  <link rel="stylesheet" href="css/p1-tools.css?v=20261227a">
   <script>
     // Ghi nhận file script không nạp được / lỗi cú pháp để app hiện thông báo thay vì trắng trang.
     window.__ethvizLoad = { failed: [], errors: [], optional: [] };
@@ -30,6 +32,7 @@
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       <span class="brand-text"><span class="brand-name">Frame Structure<span class="brand-sub"> — Cấu trúc khung</span></span><small>IP/Ethernet · Truyền dẫn PDH/SDH/OTN · Đấu nối · từng bit, từng byte</small></span>
     </a>
+    <button type="button" id="help-btn" class="btn-ghost help-btn" aria-haspopup="dialog" aria-controls="help-dlg" aria-label="Cách dùng trang này" title="Cách dùng trang này" hidden><span aria-hidden="true">?</span><span class="help-txt"> Cách dùng</span></button>
     <button type="button" id="detail-btn" class="btn-ghost detail-btn" aria-pressed="false" title="Mở/đóng bảng chi tiết (khi đang Mở rộng)" hidden>ⓘ Chi tiết</button>
     <button type="button" id="full-btn" class="btn-ghost full-btn" aria-pressed="false" title="Ẩn thanh danh mục, mở rộng vùng nội dung hết chiều ngang (Shift+F)">⛶ Mở rộng</button>
     <button type="button" id="theme-btn" class="btn-ghost theme-btn">◐ Tự động</button>
@@ -56,8 +59,10 @@
       <div id="view-ip" class="view">
         <section id="stack-head" class="stack-head"></section>
         <section id="framemap" class="card framemap" aria-label="Bản đồ frame"></section>
+        <div id="ip-extra" class="ip-extra"></div>
         <section class="card tree-card" aria-labelledby="tree-title">
-          <div class="section-title"><h2 id="tree-title">Cấu trúc chi tiết</h2><span class="muted">▸ bung · ▾ thu gọn</span></div>
+          <div class="section-title"><h2 id="tree-title">Cấu trúc chi tiết</h2></div>
+          <div id="tree-tools"></div>
           <div id="tree" class="tree" role="tree" aria-labelledby="tree-title"></div>
         </section>
       </div>
@@ -73,6 +78,14 @@
 
     <aside id="detail" class="detail" aria-label="Chi tiết" aria-live="polite"></aside>
   </div>
+
+  <!-- Hộp "Cách dùng" chung: mỗi view đăng ký nội dung qua window.FSHelp (js/nav.js) -->
+  <dialog id="help-dlg" class="help-dlg" aria-labelledby="help-title" tabindex="-1">
+    <div class="help-box">
+      <div class="help-head"><h2 id="help-title">Cách dùng</h2><button type="button" class="icon-btn help-close" aria-label="Đóng">×</button></div>
+      <div id="help-body" class="help-body"></div>
+    </div>
+  </dialog>
 
   <script src="data/headers-l2.js?v=20261015b"></script>
   <script src="data/headers-l3l4.js?v=20261015b"></script>
@@ -98,15 +111,15 @@
   <script src="data/conn-video.js?v=20261028b" data-optional></script>
   <script src="js/model.js?v=20261017"></script>
   <script src="js/tmodel.js?v=20261015b"></script>
-  <script src="js/nav.js?v=20261224h"></script>
-  <script src="js/app.js?v=20261017"></script>
-  <script src="js/transport-view.js?v=20261015b"></script>
-  <script src="js/mux-lab.js?v=20261015b"></script>
-  <script src="js/quiz.js?v=20261028b"></script>
-  <script src="js/calc.js?v=20261017"></script>
-  <script src="js/map-sim.js?v=20261225a"></script>
-  <script src="js/line-view.js?v=20261015b"></script>
-  <script src="js/conn-view.js?v=20261028b"></script>
-  <script src="js/prot-sim.js?v=20261224h"></script>
+  <script src="js/nav.js?v=20261227a"></script>
+  <script src="js/app.js?v=20261227a"></script>
+  <script src="js/transport-view.js?v=20261227a"></script>
+  <script src="js/mux-lab.js?v=20261227a"></script>
+  <script src="js/quiz.js?v=20261227a"></script>
+  <script src="js/calc.js?v=20261227a"></script>
+  <script src="js/map-sim.js?v=20261227a"></script>
+  <script src="js/line-view.js?v=20261227a"></script>
+  <script src="js/conn-view.js?v=20261227a"></script>
+  <script src="js/prot-sim.js?v=20261227a"></script>
 </body>
 </html>

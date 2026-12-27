@@ -437,14 +437,13 @@
 
   function renderDetail() {
     var m = lv.m, c = m.chain;
-    document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">Từ khung tới bước sóng</span><h2>' + esc(c.name) + '</h2>' +
-      (c.summary ? '<p class="lead">' + esc(c.summary) + '</p>' : '') + linksHtml(m) +
-      (c.standard ? '<p class="muted">Nguồn: ' + esc(c.standard) + '</p>' : '') + '</div>' +
-      '<div class="detail-empty"><h2>Cách đọc</h2><ol>' +
+    document.getElementById('detail').innerHTML = '<div class="detail-card"><p class="muted">Bấm một bước trong dòng chảy để xem công thức.</p>' +
+      (c.standard ? '<p class="muted">Nguồn: ' + esc(c.standard) + '</p>' : '') + '</div>';
+    if (window.FSHelp) FSHelp.set('line', 'Cách đọc', '<ol>' +
       '<li>Mỗi thẻ là một bước; số lớn là tốc độ <b>sau</b> bước đó, dòng dưới là tỉ lệ so với bước trước (phân số chính xác + % tăng/giảm).</li>' +
       '<li>Màu theo loại bước: ' + KIND_ORDER.map(function (k) { return '<span class="lg-sw lk-' + k + '"></span>' + esc(KIND_LABEL[k]); }).join(', ') + '.</li>' +
       '<li>Nhân dồn mọi tỉ lệ từ thẻ đầu sẽ ra tốc độ đường dây; chia cho số bit/ký hiệu ra GBd.</li>' +
-      '<li>“Xem khung” mở lưới bit của khung; “Mở lab” mở phòng thí nghiệm với đơn vị đã cầm sẵn.</li></ol></div>';
+      '<li>“Xem khung” mở lưới bit của khung; “Mở lab” mở phòng thí nghiệm với đơn vị đã cầm sẵn.</li></ol>');
   }
 
   // ---------- tương tác ----------

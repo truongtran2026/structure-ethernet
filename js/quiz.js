@@ -1317,8 +1317,8 @@
       (runs.length ? '<ul class="plain">' + runs.map(function (r) {
         return '<li><b>' + r.score + '/' + r.n + '</b> <span class="muted">' + (r.review ? 'ôn câu sai' : 'mã ' + esc(r.seed)) + ' · ' + esc(new Date(r.at).toLocaleString('vi-VN')) + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted">Chưa có lượt nào.</p>') +
-      '<p class="muted">Lưu trên trình duyệt này (localStorage). <button type="button" class="btn-link" data-qact="reset">Xoá tiến độ</button></p></div>' +
-      '<div class="detail-empty"><h2>Cách dùng</h2><ol><li>Chọn chủ đề và số câu.</li><li>Trả lời bằng chuột hoặc phím 1–4.</li><li>Đọc giải thích, bấm <b>Mở ở đây</b> để xem đúng trường/ô/đơn vị trong ứng dụng; quay lại bằng nút Quay lại của trình duyệt — bài đang làm được giữ.</li><li>Mã bộ câu giống nhau → bộ câu giống nhau (gửi mã cho bạn học để cùng làm).</li></ol></div>';
+      '<p class="muted">Lưu trên trình duyệt này (localStorage). <button type="button" class="btn-link" data-qact="reset">Xoá tiến độ</button></p></div>';
+    if (window.FSHelp) FSHelp.set('quiz', 'Cách dùng', '<ol><li>Chọn chủ đề và số câu.</li><li>Trả lời bằng chuột hoặc phím 1–4.</li><li>Đọc giải thích, bấm <b>Mở ở đây</b> để xem đúng trường/ô/đơn vị trong ứng dụng; quay lại bằng nút Quay lại của trình duyệt — bài đang làm được giữ.</li><li>Mã bộ câu giống nhau → bộ câu giống nhau (gửi mã cho bạn học để cùng làm).</li></ol>');
   }
 
   // ---------- sự kiện ----------

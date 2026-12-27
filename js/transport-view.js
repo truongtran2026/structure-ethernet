@@ -404,37 +404,33 @@
   function renderDetail() {
     var el = document.getElementById('detail');
     var x = tv.state.selected && tv.fm.byId[tv.state.selected];
-    el.innerHTML = '<div class="detail-card">' + (x ? detailRegion(x) : detailFrame()) + '</div>' + (x ? '' : help());
+    el.innerHTML = '<div class="detail-card">' + (x ? detailRegion(x) : detailFrame()) + '</div>';
+    if (window.FSHelp) FSHelp.set('frame', 'Cách dùng', help());
   }
 
   function help() {
-    return '<div class="detail-empty"><h2>Cách dùng</h2><ol>' +
+    return '<ol>' +
       '<li>Mỗi ô của lưới là một ' + unitWord() + '; màu theo loại (đồng bộ, SOH, con trỏ, POH, tải tin…).</li>' +
       (T().perFrameCount(tv.fm) ? '<li>Khung có <b>đa khung</b>: chọn “Khung 0 … ' + (T().perFrameCount(tv.fm) - 1) + '” để xem nghĩa riêng của các ô đánh dấu ⟳ ở từng khung.</li>' : '') +
       '<li><b>Cấp hiển thị</b>: thu gọn thành vài khối lớn hoặc bung tới từng byte (khung PDH E2–E4: từng bit); bấm khối ⊞ để bung riêng khối đó.</li>' +
       '<li>Khung rộng được <b>nén cột</b>: các cột giống hệt nhau gộp thành một dải; bấm số cột ở thước để bung.</li>' +
       '<li>Rê chuột lên một nhánh ghép xen (TUG/TU) để thấy mọi cột của nó sáng lên.</li>' +
-      '<li>Chọn một khối hoặc một dòng ở cây để xem vị trí, số ' + unitWord() + ', tốc độ riêng và cấu trúc bit.</li></ol></div>';
+      '<li>Chọn một khối hoặc một dòng ở cây để xem vị trí, số ' + unitWord() + ', tốc độ riêng và cấu trúc bit.</li></ol>';
   }
 
+  /** Chưa chọn gì: chỉ thứ thân trang không có (đơn vị ghép, liên kết lab); số liệu và giải thích khung đã ở đầu trang. */
   function detailFrame() {
-    var f = tv.frame, s = tv.fm.stats, MUX = window.TMUX || {};
+    var f = tv.frame, MUX = window.TMUX || {};
     var u = f.unit && MUX[f.unit];
     var labs = (window.TLABS || []).filter(function (l) {
       return f.unit && ((l.roots || []).indexOf(f.unit) >= 0 || (l.palette || []).indexOf(f.unit) >= 0);
     });
-    return '<span class="eyebrow">Khung · ' + esc((f.family || '').toUpperCase()) + '</span><h2>' + esc(f.name) + '</h2>' +
-      (f.summary ? '<p class="lead">' + esc(f.summary) + '</p>' : '') +
+    var inHead = f.detail || f.multiframe; // khối "Giải thích khung này" đã ghi chuẩn
+    return '<h2>' + esc(f.name) + '</h2><p class="muted">Bấm một ' + unitWord() + ' hoặc một dòng ở cây để xem giải thích.</p>' +
       dl([
-        ['Lưới', esc(s.rows + ' hàng × ' + s.cols + ' cột (ô ' + tv.fm.cellBits + ' bit)')],
-        ['Kích thước', esc((bitMode() ? n(s.bits, 0) + ' bit' : n(s.bytes, 2) + ' byte') + ' / ' + periodTxt(f.periodUs))],
-        ['Tốc độ', esc(T().fmtRate(f.rateKbps))],
-        ['Overhead', esc(n(s.overheadPct, 2) + '% (' + bytesTxt(s.overheadBytes) + ')')],
-        f.multiframe ? ['Đa khung', esc((f.multiframe.frames || '?') + ' khung' + (f.multiframe.note ? ' — ' + f.multiframe.note : ''))] : null,
         u ? ['Đơn vị ghép', esc(u.name) + (u.summary ? ' — ' + esc(u.summary) : '')] : null,
-        f.standard ? ['Chuẩn', esc(f.standard)] : null
+        f.standard && !inHead ? ['Chuẩn', esc(f.standard)] : null
       ]) +
-      (f.detail ? '<p>' + esc(f.detail) + '</p>' : '') +
       (labs.length ? '<p>' + labs.map(function (l) { return '<a class="btn-ghost btn-link" href="#lab/' + esc(l.id) + '">⚗ Mở “' + esc(l.name) + '”</a>'; }).join(' ') + '</p>' : '');
   }
 

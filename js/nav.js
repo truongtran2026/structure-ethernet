@@ -87,6 +87,7 @@
     nav.store.last = h;
     saveNav();
     showContainer(r.view);
+    window.FSHelp.clear();
     var v = viewOf(r.view);
     try { v.show(r.id, r.sub); } catch (e) {
       $('#alerts').innerHTML = '<div class="alert alert--error"><strong>Lỗi hiển thị:</strong> ' + esc(e && e.message) + '</div>';
@@ -94,7 +95,15 @@
     }
     var it = nav.items[keyOf(r)];
     document.title = (it ? it.label + ' · ' : '') + APP_NAME + ' — Cấu trúc khung';
-    markActive();
+    if (!prev || keyOf(prev) !== keyOf(r)) {
+      // mục mới nằm trong nhóm người dùng từng gập → mở lại nhóm đó để thấy mục đang xem
+      if (it && prev) it.anc.forEach(function (k) { if (nav.store.open[k] === false) delete nav.store.open[k]; });
+      saveNav();
+      var navFocus = document.activeElement && document.activeElement.closest && document.activeElement.closest('#nav');
+      renderNav();
+      revealActive();
+      if (navFocus) { var act = $('#nav .nav-item.is-active'); if (act) act.focus({ preventScroll: true }); }
+    } else markActive();
     document.body.classList.remove('nav-open');
     var mb = $('#menu-btn'); if (mb) mb.setAttribute('aria-expanded', 'false');
     syncDetailBtn();
@@ -245,8 +254,23 @@
     }
   }
 
+  /** Ghi it.anc = các key nhóm chứa mục (mảng → họ → nhóm), dùng cho mặc định mở/gập. */
+  function markAncestors() {
+    (function walk(node, anc) {
+      var a = anc.concat(node.key);
+      (node.items || []).forEach(function (it) { it.anc = a; });
+      (node.groups || []).forEach(function (g) { walk(g, a); });
+    })({ key: null, groups: nav.domains }, []);
+    Object.keys(nav.items).forEach(function (k) { nav.items[k].anc = (nav.items[k].anc || []).filter(Boolean); });
+  }
+
   // ---------- vẽ cây ----------
-  function isOpen(key) { return nav.store.open[key] !== false; } // mặc định mở
+  /** Lựa chọn người dùng đã lưu thắng; chưa chọn thì chỉ mở các nhóm chứa mục đang xem. */
+  function isOpen(key) {
+    if (key in nav.store.open) return nav.store.open[key] !== false;
+    var it = nav.route && nav.items[keyOf(nav.route)];
+    return !!(it && it.anc.indexOf(key) >= 0);
+  }
 
   /** Chuẩn hoá chuỗi tìm: chữ thường, gạch nối/gạch dưới/khoảng trắng coi như một dấu cách ("route-target" = "route target"). */
   function normQ(s) { return String(s || '').toLowerCase().replace(/[\s\-_]+/g, ' '); }
@@ -297,6 +321,14 @@
       a.classList.toggle('is-active', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+  }
+
+  /** Cuộn thanh trái (không cuộn trang) để mục đang xem nằm trong tầm nhìn. */
+  function revealActive() {
+    var sb = $('#sidebar'), a = $('#nav .nav-item.is-active');
+    if (!sb || !a) return;
+    var sr = sb.getBoundingClientRect(), ar = a.getBoundingClientRect();
+    if (ar.top < sr.top + 48 || ar.bottom > sr.bottom - 8) sb.scrollTop += ar.top - sr.top - sb.clientHeight / 3;
   }
 
   function toggleGroup(key) {
@@ -367,6 +399,7 @@
       if (e.altKey || e.ctrlKey || e.metaKey) return;
       var tg = e.target, tn = tg && tg.tagName;
       var typing = tn === 'INPUT' || tn === 'SELECT' || tn === 'TEXTAREA' || (tg && tg.isContentEditable);
+      if (e.key === 'Escape' && $('#help-dlg') && $('#help-dlg').open) return;
       if (e.key === 'Escape' && isFull()) {
         if (document.body.classList.contains('nav-open')) { document.body.classList.remove('nav-open'); var mb = $('#menu-btn'); if (mb) { mb.setAttribute('aria-expanded', 'false'); mb.focus(); } }
         else if (document.body.classList.contains('detail-open')) setDetailOpen(false);
@@ -378,12 +411,44 @@
     });
   }
 
+  // ---------- "? Cách dùng" chung (window.FSHelp) ----------
+  // View gọi FSHelp.set(key, title, html) mỗi lần render; go() gọi clear() trước khi view render.
+  // Hộp dùng <dialog>.showModal(): trình duyệt lo Esc, chặn focus ngoài hộp, nằm trên mọi ngăn kéo.
+  var HELP_SEEN = 'fs.help.seen.v1';
+  var help = { key: null, title: '', html: '' };
+  function helpSync() {
+    var b = $('#help-btn'); if (!b) return;
+    b.hidden = !help.html;
+    var seen = storeGet(HELP_SEEN) || {};
+    b.classList.toggle('is-new', !!help.html && !seen[help.key]);
+    var d = $('#help-dlg');
+    if (d && d.open) { if (help.html) helpFill(); else d.close(); }
+  }
+  function helpFill() { $('#help-title').textContent = help.title || 'Cách dùng'; $('#help-body').innerHTML = help.html; }
+  function helpOpen() {
+    var d = $('#help-dlg'); if (!d || !help.html || d.open) return;
+    helpFill();
+    var seen = storeGet(HELP_SEEN) || {}; seen[help.key] = 1; storeSet(HELP_SEEN, seen);
+    $('#help-btn').classList.remove('is-new');
+    d.showModal(); d.focus();
+  }
+  function bindHelp() {
+    var d = $('#help-dlg'); if (!d) return;
+    d.addEventListener('click', function (e) { if (e.target === d || (e.target.closest && e.target.closest('.help-close'))) d.close(); }); // e.target === d: bấm vào nền mờ
+    d.addEventListener('close', function () { var b = $('#help-btn'); if (b && !b.hidden) b.focus(); });
+  }
+  window.FSHelp = {
+    set: function (key, title, html) { help = { key: String(key || ''), title: title || '', html: html || '' }; helpSync(); },
+    clear: function () { help = { key: null, title: '', html: '' }; helpSync(); }
+  };
+
   // ---------- sự kiện ----------
   function bind() {
     document.addEventListener('click', function (e) {
       var t = e.target; if (!t.closest) return;
       var b;
       if (t.closest('#full-btn')) { setFull(!isFull()); return; }
+      if (t.closest('#help-btn')) { helpOpen(); return; }
       if (t.closest('#detail-btn')) { setDetailOpen(!document.body.classList.contains('detail-open')); return; }
       if ((b = t.closest('#theme-btn'))) {
         var t2 = THEMES[(THEMES.indexOf(nav.theme) + 1) % THEMES.length];
@@ -447,9 +512,11 @@
       }
     });
     buildDomains();
+    markAncestors();
     $('#app').hidden = false;
     var bootEl = $('#boot'); if (bootEl) bootEl.hidden = true;
     bind();
+    bindHelp();
     bindFull();
     setFull(fullLoad(), true);
     renderNav();
