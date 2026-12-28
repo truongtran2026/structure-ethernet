@@ -271,7 +271,7 @@
     }
     var d = Object.assign({}, sc, {
       frame: Object.assign({}, fr, { rows: rows, cols: cols, firstCol: col0, colStep: 1, multiframe: 1, interleave: 0 }),
-      oh: (sc.oh || []).map(mapPos), fixedStuff: (sc.fixedStuff || []).map(mapPos),
+      oh: (sc.oh || []).map(mapPos), fixedStuff: (sc.fixedStuff || []).map(mapPos), fixedStuffReal: sc.fixedStuffReal || sc.fixedStuff,
       sim: Object.assign({}, sc.sim || {}, { perFrame: null, carry: null })
     });
     if (sc.just) d.just = Object.assign({}, sc.just, { njo: mapPos(sc.just.njo), pjo: mapPos(sc.just.pjo), jc: mapPos(sc.just.jc) });
@@ -801,6 +801,12 @@
     return sortedMaps().filter(function (x) { return x !== sc && methodOf(x) === other && x.client === sc.client && x.server === sc.server; })[0] || null;
   }
   /** Cột (min–max) của các ô fixed stuff, ví dụ "1905–1920". */
+  /** Kích thước FS thật theo dữ liệu chuẩn: số cột, số hàng, tổng byte (khung đồ chơi gộp thành 1 cột nên phải ghi rõ). */
+  function fsInfo(sc) {
+    var cols = 0, rows = 0, bytes = 0, R = (sc.frame && sc.frame.rows) || 4;
+    (sc.fixedStuffReal || sc.fixedStuff || []).forEach(function (f) { var c = colsOf(f, 99999).length, r = rowsOf(f, R).length; cols += c; rows = Math.max(rows, r); bytes += c * r; }); // khung đồ chơi: lấy FS thật
+    return { cols: cols, rows: rows, bytes: bytes };
+  }
   function fsCols(sc) {
     var cs = [];
     (sc.fixedStuff || []).forEach(function (f) { cs = cs.concat(colsOf(f, 99999)); });
@@ -1320,7 +1326,7 @@
       else if (res.pks) it.fid = res.pks[idx];
       else if (wantId && (t === T.DATA || t === T.DATA2 || t === T.JDATA)) it.id = ++uid;
       if (oppByCell[idx] != null) it.lab = oppByCell[idx];
-      else if (t === T.FS) it.lab = 'FS';
+      else if (t === T.FS) { it.lab = P.toy && fsInfo(sc).cols > 1 ? 'FS×' + fsInfo(sc).cols : 'FS'; it.labShort = 'FS'; }
       else if (t === T.GSTUFF) it.lab = 'S';
       else if (t === T.GIDLE) it.lab = 'I';
       else if (t === T.BIDLE) it.lab = 'I';
@@ -1525,7 +1531,9 @@
     var title = (P.mf > 1 ? 'Đa khung #' : 'Khung #') + L.cur.k + ' — lấp theo thứ tự truyền' + (P.colMajor ? ' (theo cột lịch)' : '');
     ctx.fillText(fitText(ctx, title, o.W - gx + 18), gx - 18, gy - 34);
     ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = C.muted;
-    var sub = 'vùng tải: ' + P.cols + ' cột thay cho ' + fmtN(P.toy ? P.toy.realCols : P.cols, 0) + (P.colMajor ? ' · hàng = khe lịch' : '');
+    var fsI = P.toy ? fsInfo(P.sc) : null;
+    var sub = 'vùng tải: ' + P.cols + ' cột thay cho ' + fmtN(P.toy ? P.toy.realCols : P.cols, 0) + (P.colMajor ? ' · hàng = khe lịch' : '') +
+      (fsI && fsI.cols > 1 ? ' · cột FS = ' + fsI.cols + ' cột thật (' + fsI.bytes + ' byte)' : '');
     ctx.fillText(fitText(ctx, sub, o.W - gx - ohN * cs - 4), gx + ohN * cs + 3, ohN ? gy - 17 : gy - 4);
     // nhãn hàng
     ctx.textAlign = 'right';
@@ -1556,7 +1564,7 @@
             lines.forEach(function (ln, li) { ctx.fillText(ln, x + cs / 2, y0 + (li + 1) * lh); });
           } else if (src.t === T.JC && src.val != null && src.oh && cs >= 26 && (src.lab === 'JC' || src.lab === 'Cj')) {
             ctx.fillText(src.lab, x + cs / 2, yy + cs / 2 - 2); ctx.fillText(src.val, x + cs / 2, yy + cs / 2 + fs - 1);
-          } else ctx.fillText(fitText(ctx, lab, cs - 2), x + cs / 2, yy + cs / 2 + fs / 2 - 1);
+          } else ctx.fillText(fitText(ctx, src.labShort && ctx.measureText(lab).width > cs - 2 ? src.labShort : lab, cs - 2), x + cs / 2, yy + cs / 2 + fs / 2 - 1); // không cắt "FS×16" thành "FS×1" gây hiểu sai
         }
       }
       ctx.globalAlpha = 1;
@@ -2037,12 +2045,14 @@
     var c = countTypes(cells), u = unitName(sv.P), m = sv.P.method;
     var extra = toy ? (isJust(m) && !sv.P.noJust || m === 'GMP' ? '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA]) + '"></span><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA2]) + '"></span> hai sắc xanh đổi mỗi 4 ' + u + ' client (số nhỏ = thứ tự ' + u + ') — để thấy dòng chảy từ băng chuyền vào khung</li>' :
       m === 'GFP-F' || m === 'IMP' ? '<li class="sim-legnote">' + sv.colors.f.map(function (x) { return '<span class="swatch sim-sw" style="background:' + esc(x) + '"></span>'; }).join('') + ' mỗi ' + (m === 'IMP' ? 'gói (Pn)' : 'khung Ethernet (#n)') + ' một màu, viền đậm bao quanh</li>' : '') : '';
-    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? ' — khung đồ chơi gộp các cột FS thành 1 cột' : ' <button type="button" class="btn-ghost" data-sact="zoomfs">Kính lúp tới FS</button>') + '</li>';
+    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? (function (f) { return ' — khung thật có ' + f.cols + ' cột × ' + f.rows + ' hàng = <b>' + f.bytes + ' byte</b> FS; khung đồ chơi gộp thành 1 cột ' + f.rows + ' ô, mỗi ô FS×' + f.cols + ' đại diện ' + f.cols + ' byte thật'; })(fsInfo(sv.sc)) :' <button type="button" class="btn-ghost" data-sact="zoomfs">Kính lúp tới FS</button>') + '</li>';
     if (sv.P.block66) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors.text) + '"></span> vạch + dải trên cùng = đầu khối 66B (2 bit sync header)</li>';
     $('#view-sim [data-sim="legend"]').innerHTML = TYPE_INFO.map(function (t, i) {
       if (!c[i] && !legendAlways(i)) return '';
       if (toy && (i === T.DATA2 || (i === T.DATA && (m === 'GFP-F'))) ) return '';
-      return '<li><span class="swatch sim-sw" style="background:' + esc(sv.colors[i]) + '"></span> ' + esc(t.name) + ': <b>' + esc(n(c[i], 0)) + '</b> ' + u + '</li>';
+      // khung đồ chơi gộp cột FS → đếm ô không phải số byte FS thật; ghi cả hai để khỏi hiểu nhầm "chỉ có 4 FS"
+      var cnt = toy && i === T.FS ? n(c[i], 0) + '</b> ô (khung thật: <b>' + fsInfo(sv.sc).bytes + '</b> byte)' : n(c[i], 0) + '</b> ' + u;
+      return '<li><span class="swatch sim-sw" style="background:' + esc(sv.colors[i]) + '"></span> ' + esc(t.name) + ': <b>' + cnt + '</li>';
     }).join('') + extra;
   }
   function legendAlways(i) {
