@@ -72,6 +72,8 @@
     });
   }
   function r2(x) { return Math.round(x * 100) / 100; }
+  /** Icon Lucide (js/icons.js); không có FSIcon (Node) → ''. */
+  function ic(name, size) { return root.FSIcon ? root.FSIcon(name, { size: size || 16 }) : ''; }
 
   // =====================================================================
   // Phần thuần: dữ liệu, hướng nhìn, ghép cáp
@@ -931,17 +933,15 @@
     if (!b || !b.face) {
       return h + '<div class="alert alert--error"><strong>Thiếu thân đầu nối.</strong> Pinout tham chiếu body “' + esc(p.body) + '” không có trong dữ liệu.</div>' + pinTable(p, pins, gmap, vid);
     }
-    h += loopBox(p, b);
-    h += toolbar(p, vid);
-    var pg2 = perspGenders(b, p);
+    // Z3 R2c: mặt cắm | bảng chân cạnh nhau ngay dưới đầu trang (lưới 2 cột khi vùng nội dung ≥ 1100 px); loopback, cáp, giải thích ở dưới
+    var bar = toolbar(p, vid, true), note = varNote(p, vid);
+    var pg2 = perspGenders(b, p), tail = loopBox(p, b) + usedBy(p) + explain(p.detail, p.standard, b);
     if (side === 'persp') {
       var scene = perspPinoutScene(p, pins).svg;
-      h += '<section class="card" aria-labelledby="cf-t"><div class="section-title"><h2 id="cf-t">Phối cảnh cắm</h2><span class="muted">rê/nhấn vào chân · bấm con mắt để xem hình phẳng</span></div>' +
+      h += '<div class="page-grid cgrid"><section class="card cface-card" id="conn-face" aria-labelledby="cf-t"><div class="section-title"><h2 id="cf-t">Phối cảnh cắm</h2><span class="muted">rê/nhấn vào chân · bấm con mắt để xem hình phẳng</span>' + bar + '</div>' + note +
         '<div class="cpv-wrap">' + scene + '</div>' + perspNote(b) + groupLegend(p, pins, gmap) + '</section>';
-      h += pinTable(p, pins, gmap, vid);
-      h += explain(p.detail, p.standard, b);
-      h += usedBy(p);
-      return h;
+      h += pinTable(p, pins, gmap, vid) + '</div>';
+      return h + tail;
     }
     // hai giới tính cạnh nhau
     var figs = gendersOf(b).map(function (g) {
@@ -954,12 +954,10 @@
         '<span class="cfig-side">' + esc((g === pg2.dev ? 'ổ trên thiết bị' : 'đầu cáp') + ' · ' + sideTxt(side)) + (mirrored(b, g, side) ? ' · ảnh gương của hình gốc' : '') + '</span></figcaption>' + svg +
         (b.genders[g] && b.genders[g].note ? '<p class="cfig-note muted">' + esc(b.genders[g].note) + '</p>' : '') + '</figure>';
     }).join('');
-    h += '<section class="card" aria-labelledby="cf-t"><div class="section-title"><h2 id="cf-t">Mặt đầu nối</h2><span class="muted">rê/nhấn vào chân để xem</span></div>' +
-      '<div class="cfigs">' + figs + '</div>' + orientNote(b, side) + groupLegend(p, pins, gmap) + '</section>';
-    h += pinTable(p, pins, gmap, vid);
-    h += explain(p.detail, p.standard, b);
-    h += usedBy(p);
-    return h;
+    h += '<div class="page-grid cgrid"><section class="card cface-card" id="conn-face" aria-labelledby="cf-t"><div class="section-title"><h2 id="cf-t">Mặt đầu nối</h2><span class="muted">rê/nhấn vào chân để xem</span>' + bar + '</div>' + note +
+      '<div class="cfigs">' + figs + '</div>' + groupLegend(p, pins, gmap) + orientNote(b, side) + '</section>';
+    h += pinTable(p, pins, gmap, vid) + '</div>';
+    return h + tail;
   }
 
   /** loopFor rút gọn cho dòng "cùng đầu": tối đa 2 mục, mỗi mục ≤ 28 ký tự (đủ ở tooltip). */
@@ -990,13 +988,13 @@
           }).join('; ') + '</li>';
         }).join('') + '</ul></div>';
     }
-    return '<section class="card cloop" aria-labelledby="cloop-t"><div class="section-title"><h2 id="cloop-t">Kiểm tra cổng (loopback)</h2><span class="muted">' +
+    return '<section class="card cloop" id="conn-loop" aria-labelledby="cloop-t"><div class="section-title"><h2 id="cloop-t">Kiểm tra cổng (loopback)</h2><span class="muted">' +
       (loops.length ? loops.length + ' nút' : 'không có') + '</span></div>' + body + '</section>';
   }
   /** Khung loopFor + "Cách thử" nổi bật trên trang cáp loopback. */
   function loopCableBox(c) {
     if (c.kind !== 'loopback') return '';
-    return '<section class="card cloop" aria-labelledby="cloopc-t"><div class="section-title"><h2 id="cloopc-t">Kiểm tra cổng</h2><span class="muted">nút loopback</span></div>' +
+    return '<section class="card cloop" id="conn-loop" aria-labelledby="cloopc-t"><div class="section-title"><h2 id="cloopc-t">Kiểm tra cổng</h2><span class="muted">nút loopback</span></div>' +
       '<div class="cloop-sum">Nối: <b>' + esc(loopSummary(c) || '–') + '</b></div>' +
       ((c.loopFor || []).length ? '<p class="cloop-fors"><span class="toolbar-label">Dùng cho</span> ' + loopForChips(c) + '</p>' : '') +
       (c.test ? '<div class="cloop-test"><strong>Cách thử:</strong> ' + esc(c.test) + '</div>' : '') + '</section>';
@@ -1005,8 +1003,9 @@
   function stat(label, value, sub) {
     return '<div class="stat"><div class="stat-label">' + esc(label) + '</div><div class="stat-value cstat-v">' + esc(value) + '</div>' + (sub ? '<div class="stat-sub" title="' + esc(sub) + '">' + esc(sub) + '</div>' : '') + '</div>';
   }
-  function toolbar(p, vid) {
-    var s = '<div class="toolbar ctoolbar"><span class="toolbar-label" id="cside-l">Góc nhìn</span><div class="seg-group" role="group" aria-labelledby="cside-l">' +
+  /** Góc nhìn (+ biến thể). inHead: đặt ở đầu khối mặt cắm (lớp .tools tự đẩy sang phải), sát thứ nó điều khiển. */
+  function toolbar(p, vid, inHead) {
+    var s = '<div class="toolbar ctoolbar' + (inHead ? ' tools' : '') + '"><span class="toolbar-label" id="cside-l">Góc nhìn</span><div class="seg-group" role="group" aria-labelledby="cside-l">' +
       [['persp', 'Phối cảnh cắm', 'Hình nghiêng: đầu cáp cầm trên tay cắm vào ổ trên thiết bị'], ['mate', 'Nhìn từ mặt cắm', 'Hình phẳng: đứng trước mặt cắm'],
         ['solder', 'Nhìn từ phía hàn', 'Hình phẳng: đứng sau đầu nối, phía dây']].map(function (x) {
         var on = cv.st.side === x[0];
@@ -1019,20 +1018,20 @@
           return '<button type="button" class="var-chip' + (on ? ' is-on' : '') + '" data-cvar="' + esc(v.id) + '" aria-pressed="' + on + '"' + (v.note ? ' title="' + esc(v.note) + '"' : '') + '>' + esc(v.name || v.id) + '</button>';
         }).join('') + '</div>';
     }
-    s += '</div>';
-    if (p && vid) {
-      var v = (p.variants || []).filter(function (x) { return x.id === vid; })[0];
-      if (v && v.note) s += '<div class="alert alert--info cvar-note"><strong>' + esc(v.name) + ':</strong> ' + esc(v.note) + '</div>';
-    }
-    return s;
+    return s + '</div>';
+  }
+  function varNote(p, vid) {
+    var v = p && vid ? (p.variants || []).filter(function (x) { return x.id === vid; })[0] : null;
+    return v && v.note ? '<div class="alert alert--info cvar-note"><strong>' + esc(v.name) + ':</strong> ' + esc(v.note) + '</div>' : '';
   }
   function orientNote(b, side) {
     var f = b.face, v = f.viewOf, other = gendersOf(b).filter(function (g) { return g !== v; })[0];
-    return '<div class="corient"><p><strong>Hướng nhìn:</strong> ' + esc(f.orientation || '(dữ liệu chưa ghi hướng)') + '</p>' +
+    // hướng nhìn luôn hiện ở dòng tóm tắt; giải thích ảnh gương gập lại (mở được) để mặt cắm + bảng chân lên màn đầu
+    return '<details class="corient"><summary><strong>Hướng nhìn:</strong> ' + esc(f.orientation || '(dữ liệu chưa ghi hướng)') + '</summary>' +
       '<p class="muted">Dữ liệu vẽ ' + esc(GENDER_SHORT[v] || v) + ' nhìn từ mặt cắm' +
       (other ? '; ' + esc(GENDER_SHORT[other] || other) + ' nhìn từ mặt cắm là ảnh gương ngang (hai mặt cắm úp vào nhau)' : '') +
       '. Nhìn từ phía hàn (mặt sau, nơi hàn dây) = ảnh gương ngang của mặt cắm cùng đầu' +
-      (side === 'solder' ? ' — đang hiện góc này' : '') + '. Số chân không đổi, chỉ vị trí trái/phải đảo.</p></div>';
+      (side === 'solder' ? ' — đang hiện góc này' : '') + '. Số chân không đổi, chỉ vị trí trái/phải đảo.</p></details>';
   }
   function groupLegend(p, pins, gmap) {
     var items = [];
@@ -1065,12 +1064,12 @@
         (cP ? '<td class="mono">' + esc(x.pair || '') + '</td>' : '') +
         '<td>' + esc(x.desc || '') + '</td></tr>';
     }).join('');
-    return '<section class="card" aria-labelledby="cpt-t"><div class="section-title"><h2 id="cpt-t">Bảng chân</h2><span class="muted">' + esc(pins.length + ' chân' + (vid ? ' · biến thể đang chọn' : '')) + '</span></div>' +
+    return '<section class="card cpins-card" id="conn-pins" aria-labelledby="cpt-t"><div class="section-title"><h2 id="cpt-t">Bảng chân</h2><span class="muted">' + esc(pins.length + ' chân' + (vid ? ' · biến thể đang chọn' : '')) + '</span></div>' +
       '<div class="tbl-wrap"><table class="values ctable"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div></section>';
   }
   function explain(detail, standard, body, extra) {
     if (!detail && !standard && !(body && (body.detail || body.standard)) && !extra) return '';
-    return '<details class="stack-detail" open><summary>Giải thích</summary>' +
+    return '<details class="stack-detail" id="conn-exp" open><summary>Giải thích</summary>' +
       (detail ? '<p>' + esc(detail) + '</p>' : '') + (extra || '') +
       (body && body.detail ? '<p><strong>' + esc(body.name) + ':</strong> ' + esc(body.detail) + '</p>' : '') +
       (standard ? '<p class="muted">Chuẩn: ' + esc(standard) + '</p>' : '') +
@@ -1082,7 +1081,7 @@
       return '<li><a href="#conn/' + esc(encodeURIComponent(c.id)) + '">' + esc(c.name || c.id) + '</a> <span class="chip">' + esc((KIND[c.kind] || { short: c.kind }).short) + '</span>' +
         (c.vendor ? ' <span class="badge badge--unv">theo hãng</span>' : '') + (c.use ? '<div class="muted csub">' + esc(c.use) + '</div>' : '') + '</li>';
     }).join('') + '</ul>' : '<p class="muted">Chưa có cáp nào dùng sơ đồ chân này trong dữ liệu.</p>';
-    return '<section class="card" aria-labelledby="cub-t"><div class="section-title"><h2 id="cub-t">Cáp &amp; đầu chuyển dùng sơ đồ này</h2><span class="muted">' + list.length + '</span></div>' + body + '</section>';
+    return '<section class="card" id="conn-used" aria-labelledby="cub-t"><div class="section-title"><h2 id="cub-t">Cáp &amp; đầu chuyển dùng sơ đồ này</h2><span class="muted">' + list.length + '</span></div>' + body + '</section>';
   }
 
   // ---------- trang Cáp ----------
@@ -1216,22 +1215,22 @@
       (c.vendor ? '<span class="badge badge--unv cvendor" title="Sơ đồ dây theo tài liệu hãng / thói quen, không phải chuẩn">Theo hãng, không phải chuẩn</span>' : '') + '</div>' +
       (c.use ? '<p class="stack-summary"><strong>Dùng khi:</strong> ' + esc(c.use) + '</p>' : '') + '</div></section>';
     if (c.warnings && c.warnings.length) {
-      h += '<div class="alert alert--warn cwarn" role="note"><strong>⚠ Lưu ý</strong><ul>' + c.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>';
+      h += '<div class="alert alert--warn cwarn" role="note"><strong>' + ic('triangle-alert', 15) + ' Lưu ý</strong><ul>' + c.warnings.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul></div>';
     }
-    h += loopCableBox(c);
     var missing = [A, B].filter(function (x, i) { return (i === 0 || c.b) && x && (!x.p || !x.b); });
     if (missing.length) h += '<div class="alert alert--error"><strong>Thiếu dữ liệu đầu nối:</strong> ' + missing.map(function (x) { return esc(x.end.pinout); }).join(', ') + '</div>';
-    h += '<div class="cends">' + [A, B].filter(Boolean).map(endCard).join('') + '</div>';
+    // Z3 R2c: [phối cảnh + sơ đồ dây | hai đầu + kiểm tra cổng + bảng nối dây] cạnh nhau khi vùng nội dung ≥ 1100 px
     h += toolbar(null, '');
     var fs = flatSide(side);
+    h += '<div class="page-grid cgrid"><div class="cgrid-col">';
     if (side === 'persp' && A && A.b && A.b.face) h += cablePersp(c);
     var minis = [A, B].filter(function (x) { return x && x.b && x.b.face; }).map(function (E) {
       return '<span class="cwhere-i"><span class="cend-l">' + E.e.toUpperCase() + '</span>' + miniWhere('plug', fs, faceGeom(E.b, E.end.gender, 'mate', E.p)) + '</span>';
     }).join('');
-    h += '<section class="card" aria-labelledby="cwd-t"><div class="section-title"><h2 id="cwd-t">Sơ đồ nối dây</h2><span class="muted">' + esc(cap(sideTxt(fs))) + ' · rê/nhấn vào dây hoặc chân</span></div>' +
+    h += '<section class="card" id="conn-wiring" aria-labelledby="cwd-t"><div class="section-title"><h2 id="cwd-t">Sơ đồ nối dây</h2><span class="muted">' + esc(cap(sideTxt(fs))) + ' · rê/nhấn vào dây hoặc chân</span></div>' +
       (minis ? '<div class="cwhere">' + minis + '<span class="muted csub">Mắt = chỗ bạn đứng khi nhìn mỗi đầu trong sơ đồ dưới' + (side === 'persp' ? ' (sơ đồ dây vẽ theo mặt cắm)' : '') + '.</span></div>' : '') +
-      '<div class="cdiagram">' + cableSvg(c, A, B, fs) + '</div>' + cableLegend(c, A) + '</section>';
-    h += wireTable(c, A, B);
+      '<div class="cdiagram">' + cableSvg(c, A, B, fs) + '</div>' + cableLegend(c, A) + '</section></div>';
+    h += '<div class="cgrid-col"><div class="cends">' + [A, B].filter(Boolean).map(endCard).join('') + '</div>' + loopCableBox(c) + wireTable(c, A, B) + '</div></div>';
     h += explain(c.detail, c.standard, null);
     return h;
   }
@@ -1265,7 +1264,7 @@
     } else {
       note = 'Cắm nút thử vòng vào cổng cần thử: đường nét đứt nối chân cùng số ở hai mặt (chân 1 chạm chân 1).';
     }
-    return '<section class="card" aria-labelledby="cpv-t"><div class="section-title"><h2 id="cpv-t">Phối cảnh</h2><span class="muted">bấm con mắt để xem hình phẳng</span></div>' +
+    return '<section class="card" id="conn-persp" aria-labelledby="cpv-t"><div class="section-title"><h2 id="cpv-t">Phối cảnh</h2><span class="muted">bấm con mắt để xem hình phẳng</span></div>' +
       '<div class="cpv-wrap">' + svg + '</div><p class="muted cpv-note">' + esc(note) + '</p></section>';
   }
   /** Ghi chú dưới cảnh phối cảnh: chỉ dữ liệu của thân đầu nối; cách đọc nằm ở nút "?". */
@@ -1309,7 +1308,7 @@
         esc(refs.map(function (r, j) { return r ? r.end.toUpperCase() + ' ' + pinLabel(r.end === 'b' ? B : A, r.pin) : (cp.between[j] + ' (?)'); }).join(' ↔ ')) + '</td><td>' + esc(cp.note || '') + '</td></tr>');
     });
     var hd = c.b ? '<th>Đầu A: chân – tín hiệu</th><th aria-hidden="true"></th><th>Đầu B: chân – tín hiệu</th>' : '<th>Chân – tín hiệu</th><th aria-hidden="true"></th><th>Nối về chân – tín hiệu (cùng đầu)</th>';
-    return '<section class="card" aria-labelledby="cwt-t"><div class="section-title"><h2 id="cwt-t">Bảng nối dây</h2><span class="muted">' + (c.wires || []).length + ' dây</span></div>' +
+    return '<section class="card cpins-card" id="conn-wires" aria-labelledby="cwt-t"><div class="section-title"><h2 id="cwt-t">Bảng nối dây</h2><span class="muted">' + (c.wires || []).length + ' dây</span></div>' +
       '<div class="tbl-wrap"><table class="values ctable"><thead><tr>' + hd + '<th>Ghi chú</th></tr></thead><tbody>' + (rows.join('') || '<tr><td colspan="4" class="muted">Không có dây.</td></tr>') + '</tbody></table></div></section>';
   }
 
@@ -1332,12 +1331,12 @@
     cv.st.conv.a = a; cv.st.conv.b = b;
     var h = '<section class="stack-head"><div><span class="eyebrow">Đấu nối · Công cụ</span><h1 class="stack-title">Chuyển đổi đầu nối</h1>' +
       '<p class="stack-summary">Chọn hai đầu cần nối → các cáp, đầu chuyển, cáp chế <b>thụ động</b> (dây hàn, cầu nối, điện trở, biến áp) có trong dữ liệu.</p></div></section>';
-    h += '<section class="card cconv-form" aria-label="Chọn hai đầu"><label class="cconv-sel"><span>Đầu A</span><select data-cconv="a">' + pinoutOptions(a) + '</select></label>' +
-      '<button type="button" class="btn-ghost cconv-swap" data-cswap title="Đổi chỗ A và B" aria-label="Đổi chỗ đầu A và đầu B">⇅ Đổi chỗ</button>' +
+    h += '<section class="card cconv-form" id="conn-conv-form" aria-label="Chọn hai đầu"><label class="cconv-sel"><span>Đầu A</span><select data-cconv="a">' + pinoutOptions(a) + '</select></label>' +
+      '<button type="button" class="btn-ghost cconv-swap" data-cswap title="Đổi chỗ A và B" aria-label="Đổi chỗ đầu A và đầu B">' + ic('arrow-up-down') + '<span>Đổi chỗ</span></button>' +
       '<label class="cconv-sel"><span>Đầu B</span><select data-cconv="b">' + pinoutOptions(b) + '</select></label></section>';
     if (!a || !b) return h + '<div class="empty"><p>Chưa có sơ đồ chân nào.</p></div>';
     var m = convertMatches(a, b), pa = pinoutById(a), pb = pinoutById(b);
-    h += '<section class="card" aria-labelledby="cconv-r" aria-live="polite"><div class="section-title"><h2 id="cconv-r">Kết quả</h2><span class="muted">' +
+    h += '<section class="card" id="conn-conv-res" aria-labelledby="cconv-r" aria-live="polite"><div class="section-title"><h2 id="cconv-r">Kết quả</h2><span class="muted">' +
       esc((pa.name || a) + ' ↔ ' + (pb.name || b)) + '</span></div>';
     if (a === b) { // cùng pinout: nút loopback lên đầu, nhãn "Kiểm tra cổng"
       h += '<h3 class="csub-h csub-h--first">Kiểm tra cổng (loopback)</h3>';
@@ -1373,7 +1372,7 @@
       (c.kind === 'loopback' ? ' <span class="cloop-sum">nối <b>' + esc(loopSummary(c)) + '</b></span> ' + loopForChips(c) : '') +
       (c.use ? '<div class="csub">' + esc(c.use) + '</div>' : '') +
       (c.test ? '<div class="csub muted">Cách thử: ' + esc(c.test) + '</div>' : '') +
-      (c.warnings && c.warnings.length ? '<div class="csub cwarn-t">⚠ ' + esc(c.warnings[0]) + (c.warnings.length > 1 ? ' (+' + (c.warnings.length - 1) + ')' : '') + '</div>' : '') + '</li>';
+      (c.warnings && c.warnings.length ? '<div class="csub cwarn-t">' + ic('triangle-alert', 13) + ' ' + esc(c.warnings[0]) + (c.warnings.length > 1 ? ' (+' + (c.warnings.length - 1) + ')' : '') + '</div>' : '') + '</li>';
   }
 
   // ---------- panel chi tiết ----------
@@ -1476,6 +1475,9 @@
     v.innerHTML = html;
     if (cv.sel) setCls('is-sel', cv.sel);
     renderDetail();
+    if (window.FSToc) window.FSToc.set([['conn-face', cv.st.side === 'persp' ? 'Phối cảnh cắm' : 'Mặt đầu nối'], ['conn-persp', 'Phối cảnh'], ['conn-wiring', 'Sơ đồ nối dây'], ['conn-pins', 'Bảng chân'],
+      ['conn-wires', 'Bảng nối dây'], ['conn-loop', 'Kiểm tra cổng'], ['conn-used', 'Cáp dùng sơ đồ này'], ['conn-exp', 'Giải thích'], ['conn-conv-form', 'Chọn hai đầu'], ['conn-conv-res', 'Kết quả']]
+      .filter(function (x) { return document.getElementById(x[0]); }).map(function (x) { return { id: x[0], label: x[1] }; }));
   }
 
   function onClick(e) {

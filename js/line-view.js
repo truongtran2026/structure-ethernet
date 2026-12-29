@@ -152,6 +152,8 @@
   var lv = { active: false, id: null, m: null, st: { sel: {}, bits: '10110010' } };
 
   function TV() { return root.TransViz; }
+  /** Icon Lucide (js/icons.js); '' nếu chưa nạp. */
+  function ic(name, o) { return root.FSIcon ? root.FSIcon(name, o) : ''; }
   function $(s, el) { return (el || document).querySelector(s); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -241,22 +243,37 @@
           'Module gói dữ liệu vào khung, thêm mã sửa lỗi (FEC) cho đường dài, rồi biến mỗi nhóm bit thành một <b>ký hiệu</b> ánh sáng (biên độ + pha, trên hai phân cực). ' +
           'Số ký hiệu mỗi giây (<b>GBd</b>) quyết định phổ tín hiệu rộng bao nhiêu, nên quyết định cần khe tần số DWDM (GHz) cỡ nào.</p>' +
         (TL.intro ? '<details class="stack-detail"><summary>Chuỗi tổng quát</summary><p>' + esc(TL.intro) + '</p>' + (TL.standard ? '<p class="muted">Nguồn: ' + esc(TL.standard) + '</p>' : '') + '</details>' : '') +
-      '</div>' + pickerHtml() + '</section>' + warn +
-      '<section class="card" aria-labelledby="ln-sum-t"><div class="section-title"><h2 id="ln-sum-t">' + esc(c.name) + '</h2><span class="muted">' + esc(c.summary || '') + '</span></div>' +
-        statsHtml(m) + linksHtml(m) + '</section>' +
-      '<section class="card" aria-labelledby="ln-flow-t"><div class="section-title"><h2 id="ln-flow-t">Dòng chảy từng bước</h2><span class="muted">bấm một bước để xem công thức · ← → chuyển bước</span></div>' +
+      '</div>' + statsHtml(m) + pickerHtml() + '</section>' + warn +
+      // dòng chảy (nội dung chính) ngay sau đầu trang; liên kết sang khung/lab/máy tính ở đầu khối
+      '<section class="panel" id="ln-flow" tabindex="-1" aria-labelledby="ln-flow-t"><div class="panel-head"><h2 id="ln-flow-t">' + esc(c.name) + ': dòng chảy từng bước</h2>' +
+          '<span class="hint">bấm một bước để xem công thức · ← → chuyển bước</span>' + linksHtml(m) + '</div>' +
+        (c.summary ? '<p class="ln-csum">' + esc(c.summary) + '</p>' : '') +
         flowHtml(m) + '<div class="ln-stepdetail" id="ln-stepdetail" aria-live="polite">' + stepDetailHtml(m, curStep()) + '</div>' + kindLegend(m) + '</section>' +
-      '<section class="card" aria-labelledby="ln-share-t"><div class="section-title"><h2 id="ln-share-t">Tỉ lệ dung lượng trên đường dây</h2><span class="muted">mỗi bit trên sợi là gì</span></div>' + shareHtml(m) + '</section>' +
-      (m.modulation ? '<section class="card" aria-labelledby="ln-con-t"><div class="section-title"><h2 id="ln-con-t">Chòm sao ' + esc(m.modulation.name) + ': vì sao ' + esc(m.symbol && m.symbol.bitsPerSymbol || m.modulation.bitsPerPol * (m.modulation.dual ? 2 : 1)) + ' bit mỗi ký hiệu</h2></div>' + constHtml(m) + '</section>' : '') +
-      (m.optic && m.symbol ? '<section class="card" aria-labelledby="ln-spec-t"><div class="section-title"><h2 id="ln-spec-t">Tín hiệu trong khe DWDM</h2></div>' + spectrumHtml(m) + '</section>' : '') +
+      '<div class="page-grid ln-duo"><div class="ln-col">' +
+        '<section class="panel" id="ln-share" tabindex="-1" aria-labelledby="ln-share-t"><div class="panel-head"><h2 id="ln-share-t">Tỉ lệ dung lượng trên đường dây</h2><span class="hint">mỗi bit trên sợi là gì</span></div>' + shareHtml(m) + '</section>' +
+        (m.optic && m.symbol ? '<section class="panel" id="ln-spec" tabindex="-1" aria-labelledby="ln-spec-t"><div class="panel-head"><h2 id="ln-spec-t">Tín hiệu trong khe DWDM</h2></div>' + spectrumHtml(m) + '</section>' : '') +
+      '</div>' +
+      (m.modulation ? '<section class="panel" id="ln-con" tabindex="-1" aria-labelledby="ln-con-t">' + constInner(m) + '</section>' : '') +
+      '</div>' +
       compareHtml(TL, c.id);
     renderDetail();
+    if (root.FSToc) root.FSToc.set([
+      { id: 'ln-flow', label: 'Dòng chảy từng bước' },
+      { id: 'ln-share', label: 'Tỉ lệ dung lượng' },
+      m.modulation ? { id: 'ln-con', label: 'Chòm sao ' + m.modulation.name } : null,
+      m.optic && m.symbol ? { id: 'ln-spec', label: 'Tín hiệu trong khe DWDM' } : null,
+      v.querySelector('#ln-cmp') ? { id: 'ln-cmp', label: 'So sánh' } : null
+    ].filter(Boolean));
+  }
+  function constInner(m) {
+    return '<div class="panel-head"><h2 id="ln-con-t">Chòm sao ' + esc(m.modulation.name) + ': vì sao ' + esc(m.symbol && m.symbol.bitsPerSymbol || m.modulation.bitsPerPol * (m.modulation.dual ? 2 : 1)) + ' bit mỗi ký hiệu</h2></div>' + constHtml(m);
   }
 
   function pickerHtml() {
     var cs = chainsOf(root.TLINE);
     if (cs.length < 2) return '';
-    return '<nav class="ln-pick seg-group" aria-label="Chọn giao diện">' + cs.map(function (c) {
+    // trùng mục ở thanh trái → CSS chỉ hiện khi thanh trái ẩn (màn hẹp / Mở rộng)
+    return '<nav class="ln-pick seg r2t-navdup" aria-label="Chọn giao diện">' + cs.map(function (c) {
       var on = c.id === lv.id;
       return '<a class="seg-btn' + (on ? ' is-on' : '') + '" href="#line/' + esc(c.id) + '"' + (on ? ' aria-current="page"' : '') + ' title="' + esc(c.summary || '') + '">' + esc(c.name || c.id) + '</a>';
     }).join('') + '</nav>';
@@ -277,11 +294,11 @@
   }
   function linksHtml(m) {
     var c = m.chain, out = [];
-    if (c.frame && root.TFRAMES && root.TFRAMES[c.frame]) out.push('<a class="btn-ghost btn-link" href="#t/' + esc(c.frame) + '">▦ Xem khung ' + esc(root.TFRAMES[c.frame].name) + '</a>');
+    if (c.frame && root.TFRAMES && root.TFRAMES[c.frame]) out.push('<a class="btn btn--sm" href="#t/' + esc(c.frame) + '">' + ic('grid-3x3', { size: 14 }) + 'Xem khung ' + esc(root.TFRAMES[c.frame].name) + '</a>');
     var lab = c.unit && labFor(c.unit, c.unit);
-    if (lab) out.push('<a class="btn-ghost btn-link" data-lseed="' + esc(lab.id) + '" data-lroot="' + esc(c.unit) + '" data-larm="' + esc(c.client || '') + '" href="#lab/' + esc(lab.id) + '">⚗ Mở lab: ' + esc(unitName(c.unit)) + (c.client ? ' + ' + esc(unitName(c.client)) : '') + '</a>');
-    if (root.AppNav && root.AppNav.has('#calc')) out.push('<a class="btn-ghost btn-link" href="#calc">∑ Máy tính tốc độ</a>');
-    return out.length ? '<p class="ln-links">' + out.join(' ') + '</p>' : '';
+    if (lab) out.push('<a class="btn btn--sm" data-lseed="' + esc(lab.id) + '" data-lroot="' + esc(c.unit) + '" data-larm="' + esc(c.client || '') + '" href="#lab/' + esc(lab.id) + '">' + ic('boxes', { size: 14 }) + 'Mở lab: ' + esc(unitName(c.unit)) + (c.client ? ' + ' + esc(unitName(c.client)) : '') + '</a>');
+    if (root.AppNav && root.AppNav.has('#calc')) out.push('<a class="btn btn--sm" href="#calc">' + ic('calculator', { size: 14 }) + 'Máy tính tốc độ</a>');
+    return out.length ? '<span class="tools ln-links">' + out.join('') + '</span>' : '';
   }
 
   function curStep() {
@@ -299,7 +316,7 @@
     var cur = curStep();
     return '<ol class="ln-flow">' + m.steps.map(function (s, i) {
       var cv = cardValue(s), on = s.id === cur.id;
-      return (i ? '<li class="ln-arrow" aria-hidden="true"><span>→</span></li>' : '') +
+      return (i ? '<li class="ln-arrow" aria-hidden="true"><span>' + (ic('arrow-right', { size: 16 }) || '→') + '</span></li>' : '') +
         '<li class="ln-cell"><button type="button" class="ln-card lk-' + esc(s.kind) + (on ? ' is-sel' : '') + '" data-lstep="' + esc(s.id) + '" aria-pressed="' + on + '"' + (on ? '' : ' tabindex="-1"') + '>' +
           '<span class="ln-kind">' + (i + 1) + ' · ' + esc(KIND_LABEL[s.kind] || s.kind) + '</span>' +
           '<span class="ln-label">' + esc(s.label) + '</span>' +
@@ -326,10 +343,10 @@
     if (s.kind === 'optic' && s.ghz != null) rows.push(['Độ rộng kênh', esc(n(s.ghz, 0)) + ' GHz' + (m.fill ? ' <span class="muted">— tín hiệu ≈ ' + esc(n(m.symbol.gbd, 1)) + ' GHz (≈ tốc độ ký hiệu) chiếm ' + esc(pct(m.fill * 100, 0)) + ' khe</span>' : '')]);
     if (s.err != null && s.err > TOL) rows.push(['Kiểm', '<span class="err-text">lệch ' + esc(n(s.err * 100, 4)) + ' % so với công thức</span>']);
     var btns = [];
-    if (s.frame && root.TFRAMES && root.TFRAMES[s.frame]) btns.push('<a class="btn-ghost btn-sm" href="#t/' + esc(s.frame) + '">▦ Xem khung</a>');
+    if (s.frame && root.TFRAMES && root.TFRAMES[s.frame]) btns.push('<a class="btn btn--sm" href="#t/' + esc(s.frame) + '">' + ic('grid-3x3', { size: 14 }) + 'Xem khung</a>');
     if (s.unit) {
       var lab = labFor(s.unit, m.chain.unit) || labFor(s.unit, null);
-      if (lab) btns.push('<a class="btn-ghost btn-sm" data-lseed="' + esc(lab.id) + '" data-lroot="' + esc((lab.roots || []).indexOf(m.chain.unit) >= 0 ? m.chain.unit : '') + '" data-larm="' + esc(s.unit) + '" href="#lab/' + esc(lab.id) + '">⚗ Mở lab (' + esc(unitName(s.unit)) + ')</a>');
+      if (lab) btns.push('<a class="btn-ghost btn-sm" data-lseed="' + esc(lab.id) + '" data-lroot="' + esc((lab.roots || []).indexOf(m.chain.unit) >= 0 ? m.chain.unit : '') + '" data-larm="' + esc(s.unit) + '" href="#lab/' + esc(lab.id) + '">' + ic('boxes', { size: 14 }) + 'Mở lab (' + esc(unitName(s.unit)) + ')</a>');
     }
     return '<div class="ln-sd lk-' + esc(s.kind) + '"><h3><span class="chip">' + (s.i + 1) + ' · ' + esc(KIND_LABEL[s.kind] || s.kind) + '</span> ' + esc(s.label) + '</h3>' +
       '<dl class="kv">' + rows.map(function (r) { return '<dt>' + esc(r[0]) + '</dt><dd>' + r[1] + '</dd>'; }).join('') + '</dl>' +
@@ -370,7 +387,7 @@
       var pol = Math.floor(i / con.bits), k = i % con.bits, axis = k < con.bitsPerAxis ? 'I' : 'Q';
       return '<button type="button" class="ln-bit pol-' + pol + '" data-lbit="' + i + '" aria-pressed="' + (b === '1') + '" title="Bit ' + (i + 1) + ' → phân cực ' + (pol ? 'Y' : 'X') + ', trục ' + axis + '">' + b + '</button>' +
         (k === con.bits - 1 && pol < pols - 1 ? '<span class="ln-bits-sep" aria-hidden="true">|</span>' : '');
-    }).join('') + '<button type="button" class="btn-ghost btn-sm" data-lrand="1">⟳ Ký hiệu ngẫu nhiên</button></div>';
+    }).join('') + '<button type="button" class="btn btn--sm" data-lrand="1">' + ic('dices', { size: 14 }) + 'Ký hiệu ngẫu nhiên</button></div>';
     var panels = '';
     for (var p = 0; p < pols; p++) panels += constSvg(con, bits.substr(p * con.bits, con.bits), p, pols);
     var total = m.symbol && m.symbol.bitsPerSymbol;
@@ -426,7 +443,7 @@
       var s = String(v == null ? '–' : v), unv = /CHƯA XÁC MINH/.test(s);
       return '<td' + (unv ? ' class="ln-unv"' : '') + '>' + esc(s.replace(/\s*[–-]?\s*CHƯA XÁC MINH\s*/g, ' ').trim() || '') + (unv ? ' <span class="badge badge--unv" title="Chưa có văn bản chuẩn để đối chiếu">chưa xác minh</span>' : '') + '</td>';
     };
-    return '<section class="card" aria-labelledby="ln-cmp-t"><div class="section-title"><h2 id="ln-cmp-t">So sánh</h2><span class="muted">cột tô đậm = giao diện đang xem</span></div>' +
+    return '<section class="panel" id="ln-cmp" tabindex="-1" aria-labelledby="ln-cmp-t"><div class="panel-head"><h2 id="ln-cmp-t">So sánh</h2><span class="hint">cột tô đậm = giao diện đang xem</span></div>' +
       '<div class="tbl-wrap"><table class="values ln-cmp"><thead><tr><th>Tiêu chí</th>' + cols.map(function (c) {
         return '<th class="' + (c.id === cur ? 'is-cur' : '') + '">' + esc(c.label || c.id) + '</th>';
       }).join('') + '</tr></thead><tbody>' + rows.map(function (r) {
@@ -459,10 +476,8 @@
     if (d) d.innerHTML = stepDetailHtml(lv.m, curStep());
   }
   function rerenderConst() {
-    var sec = document.getElementById('ln-con-t');
-    if (!sec) return;
-    var card = sec.closest('.card');
-    card.innerHTML = '<div class="section-title"><h2 id="ln-con-t">' + sec.innerHTML + '</h2></div>' + constHtml(lv.m);
+    var sec = document.getElementById('ln-con');
+    if (sec) sec.innerHTML = constInner(lv.m);
   }
   function onClick(e) {
     if (!lv.active) return;

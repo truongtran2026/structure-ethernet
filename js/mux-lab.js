@@ -17,6 +17,10 @@
   var lb = { active: false, lab: null, st: null, armed: null, drag: null, msg: null, lastPath: null, sel: null, confirmClear: false };
 
   function TV() { return window.TransViz; }
+  /** Icon Lucide (js/icons.js); '' nếu chưa nạp → nơi gọi tự có chữ dự phòng. */
+  function ic(name, o) { return window.FSIcon ? window.FSIcon(name, o) : ''; }
+  /** Mũi tên bung/thu: chevron xoay bằng CSS theo aria-expanded của nút chứa. */
+  function caretIco(folded) { return ic('chevron-right', { size: 14 }) || (folded ? '▸' : '▾'); }
   function L() { return window.TransViz.lab; }
   function MUX() { return window.TMUX || {}; }
   function $(sel, el) { return (el || document).querySelector(sel); }
@@ -113,28 +117,48 @@
     var scrollY = window.scrollY;
     v.innerHTML =
       '<section class="stack-head"><div class="head-top"><span class="eyebrow">Phòng thí nghiệm · ' + esc((lab.family || '').toUpperCase()) + '</span>' +
-        '<h1 class="stack-title">' + esc(lab.name) + '</h1>' + (lab.intro ? '<p class="stack-summary">' + esc(lab.intro) + '</p>' : '') + '</div>' +
+        '<h1 class="stack-title">' + esc(lab.name) + '</h1>' + introHtml(lab.intro) + '</div>' +
         '<div class="toolbar" role="toolbar" aria-label="Khung đích">' + renderRootPicker(roots) +
         '<span class="muted lab-rate">' + esc(TV().fmtRate(L().unitKbps(M, lb.st.root))) + (L().isByteUnit(M, lb.st.root) ? ' · ' + esc(n(L().unitBytes(M, lb.st.root), 0)) + ' byte/125 µs' : '') + '</span>' +
-        '<button type="button" class="btn-ghost' + (lb.confirmClear ? ' is-danger' : '') + '" data-laction="clear">' + (lb.confirmClear ? 'Bấm lần nữa để xoá hết' : 'Xoá hết') + '</button>' +
+        '<button type="button" class="btn' + (lb.confirmClear ? ' is-danger' : '') + '" data-laction="clear" title="Xoá mọi đơn vị trong ' + esc(nm(lb.st.root)) + ' (bấm hai lần)">' + ic('trash-2', { size: 14 }) + (lb.confirmClear ? 'Bấm lần nữa để xoá hết' : 'Xoá hết') + '</button>' +
         '</div></section>' +
       '<div class="lab-grid">' +
-        '<section class="card lab-pal" aria-label="Bảng đơn vị">' + renderPalette() + '</section>' +
-        '<section class="card lab-work" aria-label="Khung đang ghép">' +
-          '<div class="section-title"><h2>Cây ghép kênh</h2><span class="muted">kéo đơn vị vào ô trống · hoặc bấm đơn vị rồi bấm ô</span></div>' +
+        '<section class="panel lab-pal" id="lab-pal" tabindex="-1" aria-label="Bảng đơn vị">' + renderPalette() + '</section>' +
+        '<section class="panel lab-work" id="lab-work" tabindex="-1" aria-label="Khung đang ghép">' +
+          '<div class="panel-head"><h2>Cây ghép kênh</h2><span class="hint">kéo đơn vị vào ô trống · hoặc bấm đơn vị rồi bấm ô</span></div>' +
           '<div class="lab-msg" aria-live="polite">' + renderMsg() + '</div>' +
           '<div class="lab-tree">' + renderBox(t, lb.st.root, [], 0, null, countNodes(t) > BIG_TREE) + '</div>' +
         '</section>' +
       '</div>' +
       renderVcgs(t) +
-      '<section class="card" aria-label="Tổng kết">' + renderTotals(t) + '</section>' +
-      '<section class="card" aria-label="Bộ đếm theo loại">' + renderCounters(t) + '</section>' +
-      '<section class="card" aria-label="Đóng gói từng bước">' + renderSteps() + '</section>';
+      // tổng kết | bộ đếm cạnh nhau khi vùng nội dung đủ rộng (.page-grid theo container main)
+      '<div class="page-grid lab-duo">' +
+        '<section class="panel" id="lab-sum" tabindex="-1" aria-label="Tổng kết">' + renderTotals(t) + '</section>' +
+        '<section class="panel" id="lab-ctr" tabindex="-1" aria-label="Bộ đếm theo loại">' + renderCounters(t) + '</section>' +
+      '</div>' +
+      (function (h) { return h ? '<section class="panel" id="lab-steps" tabindex="-1" aria-label="Đóng gói từng bước">' + h + '</section>' : ''; })(renderSteps());
     if (lb.sel) showUnit(lb.sel, true); else renderDetailIntro();
     if (window.FSHelp) FSHelp.set('lab', 'Cách dùng', helpHtml());
+    if (window.FSToc) window.FSToc.set([
+      { id: 'lab-work', label: 'Cây ghép kênh' },
+      { id: 'lab-pal', label: 'Đơn vị' },
+      v.querySelector('#lab-vcg') ? { id: 'lab-vcg', label: 'Ghép chuỗi ảo (VCG)' } : null,
+      { id: 'lab-sum', label: 'Tổng kết' },
+      { id: 'lab-ctr', label: 'Bộ đếm theo loại' },
+      v.querySelector('#lab-steps') ? { id: 'lab-steps', label: 'Đóng gói từng bước' } : null
+    ].filter(Boolean));
     window.scrollTo(0, scrollY);
     var fresh = v.querySelector('.is-new');
     if (fresh && fresh.scrollIntoView) { var r = fresh.getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) fresh.scrollIntoView({ block: 'nearest' }); }
+  }
+
+  /** Lời dẫn dài (lab OTN ~2000 ký tự) đẩy cây ghép xuống dưới màn đầu: hiện câu đầu, phần còn lại gập trong "Đọc thêm". */
+  function introHtml(t) {
+    if (!t) return '';
+    var cut = t.length > 320 ? t.indexOf('. ', 80) : -1;
+    if (cut < 0 || cut > 320) return '<p class="stack-summary">' + esc(t) + '</p>';
+    return '<p class="stack-summary">' + esc(t.slice(0, cut + 1)) + '</p>' +
+      '<details class="stack-detail lab-intro"><summary>Đọc thêm về lab này</summary><p>' + esc(t.slice(cut + 2)) + '</p></details>';
   }
 
   function renderMsg() {
@@ -168,7 +192,7 @@
     return guestGroups().map(function (g) {
       var folded = !!(lb.guestFold && lb.guestFold[g.lab.id]);
       var head = '<button type="button" class="pal-guest-h" data-lguest="' + esc(g.lab.id) + '" aria-expanded="' + !folded + '">' +
-        '<span class="pal-guest-caret">' + (folded ? '▸' : '▾') + '</span> ' + esc(g.title) +
+        '<span class="pal-guest-caret" aria-hidden="true">' + caretIco(folded) + '</span> ' + esc(g.title) +
         '<span class="muted"> · ' + (g.hostsOpen ? g.hostsOpen + ' ' + esc(g.gen) + ' đang mở' : 'chưa mở') + '</span></button>';
       var body;
       if (!g.hostsOpen) {
@@ -269,11 +293,11 @@
       var okN = g.ids.filter(function (id) { return maxIn(root, id) > 0; }).length;
       return '<div class="pal-grp' + (okN ? '' : ' is-dim') + '">' +
         '<button type="button" class="pal-grp-h" data-lpgrp="' + esc(g.key) + '" aria-expanded="' + !folded + '">' +
-        '<span class="pal-guest-caret">' + (folded ? '▸' : '▾') + '</span> ' + esc(g.title) +
+        '<span class="pal-guest-caret" aria-hidden="true">' + caretIco(folded) + '</span> ' + esc(g.title) +
         '<span class="muted"> · ' + okN + '/' + g.ids.length + '</span></button>' +
         (folded ? '' : '<div class="pal-list">' + g.ids.map(one).join('') + '</div>') + '</div>';
     }).join('');
-    return '<div class="section-title"><h2>Đơn vị</h2><span class="muted">từ bé đến lớn</span></div>' +
+    return '<div class="panel-head"><h2>Đơn vị</h2><span class="hint">từ bé đến lớn</span></div>' +
       body + renderGuestPalette() +
       '<p class="muted pal-hint">' + palHint(root) +
       (items.some(function (id) { return M[id].members; }) ? ' <b>VCAT</b>: thả VCG (VC-n-Xv) hoặc Ethernet vào khung — các thành viên được rải vào VC trống bất kỳ (không cần liền kề), mỗi thành viên mang nhãn VCG#·SQ; gỡ một thành viên để thấy LCAS giảm băng thông.' : '') + '</p>';
@@ -427,7 +451,7 @@
     var idxHtml = idxLabel ? '<span class="box-idx' + (ex.ts ? ' ts-tag' : '') + '"' + tsStyle + (ex.ts ? ' title="Chiếm ' + ex.ts.length + ' ' + (ex.word || 'TS') + ': #' + esc(tsList(ex.ts)) + '"' : '') + '>#' + idxLabel +
       (ex.ts ? ' · ' + (ex.word || 'TS') + ' ' + esc(tsList(ex.ts)) : '') + '</span>' : '';
     var tools = (path.length ? '<button type="button" class="box-x" data-lremove="' + pk + '" title="Gỡ ' + esc(nm(node.u)) +
-      (mem ? ' — LCAS: VCG#' + mem.g + ' bớt một thành viên' : ex.ts ? ' — trả lại ' + ex.ts.length + ' TS' : ' khỏi ô này') + '" aria-label="Gỡ">×</button>' : '');
+      (mem ? ' — LCAS: VCG#' + mem.g + ' bớt một thành viên' : ex.ts ? ' — trả lại ' + ex.ts.length + ' TS' : ' khỏi ô này') + '" aria-label="Gỡ">' + (ic('x', { size: 13 }) || '×') + '</button>' : '');
     if (compact) {
       return '<div class="' + cls + '" data-drop="' + pk + '"' + tsStyle + '>' + idxHtml +
         '<span class="box-chain">' + head + '</span>' + tools + '</div>';
@@ -475,7 +499,7 @@
     if (leafClient && !compact) summary = '<span class="box-sum">nguyên khối · ' + esc(TV().fmtRate(L().unitKbps(M, last.node.u))) + '</span>';
     return '<div class="' + cls + '" data-drop="' + pk + '">' +
       '<div class="box-head">' +
-        (canCollapse ? '<button type="button" class="caret" data-lcollapse="' + esc(ck) + '" data-lstate="' + (collapsed ? 1 : 0) + '" aria-expanded="' + !collapsed + '" title="Thu gọn/bung">' + (collapsed ? '▸' : '▾') + '</button>' : '') +
+        (canCollapse ? '<button type="button" class="caret" data-lcollapse="' + esc(ck) + '" data-lstate="' + (collapsed ? 1 : 0) + '" aria-expanded="' + !collapsed + '" title="' + (collapsed ? 'Bung' : 'Thu gọn') + '">' + caretIco(collapsed) + '</button>' : '') +
         (idxLabel ? '<span class="box-idx">#' + idxLabel + '</span>' : '') +
         '<span class="box-chain">' + head + '</span>' + summary + tools +
       '</div>' + body + '</div>';
@@ -524,11 +548,11 @@
           '<br><span class="muted">' + v.k + ' × ' + esc(nm(V.members.payloadOf)) + '</span></td>' +
         '<td>' + (v.client ? '<button type="button" class="link-btn" data-lsel="' + esc(v.client) + '">' + esc(nm(v.client)) + '</button><br>' : '') + status + '</td>' +
         '<td class="num">' + (v.client ? esc(n(v.effPct, 1)) + '%' : '–') + '</td>' +
-        '<td class="vcg-act">' + (v.k < v.n ? '<button type="button" class="btn-ghost btn-sm" data-lvcgadd="' + v.g + '" title="LCAS: thêm lại một thành viên (vào VC trống bất kỳ)">+ thành viên</button> ' : '') +
-          '<button type="button" class="btn-ghost btn-sm" data-lvcgdel="' + v.g + '" title="Gỡ cả VCG — mọi thành viên trả lại ô trống">Gỡ VCG</button></td></tr>';
+        '<td class="vcg-act">' + (v.k < v.n ? '<button type="button" class="btn btn--sm" data-lvcgadd="' + v.g + '" title="LCAS: thêm lại một thành viên (vào VC trống bất kỳ)">' + ic('plus', { size: 13 }) + 'thành viên</button> ' : '') +
+          '<button type="button" class="btn btn--sm" data-lvcgdel="' + v.g + '" title="Gỡ cả VCG — mọi thành viên trả lại ô trống">Gỡ VCG</button></td></tr>';
     }).join('');
-    return '<section class="card" aria-label="Nhóm ghép chuỗi ảo"><div class="section-title"><h2>Ghép chuỗi ảo (VCG)</h2>' +
-      '<span class="muted">thành viên đi độc lập, đầu thu sắp lại theo SQ · gỡ một thành viên = LCAS giảm băng thông</span></div>' +
+    return '<section class="panel" id="lab-vcg" tabindex="-1" aria-label="Nhóm ghép chuỗi ảo"><div class="panel-head"><h2>Ghép chuỗi ảo (VCG)</h2>' +
+      '<span class="hint">thành viên đi độc lập, đầu thu sắp lại theo SQ · gỡ một thành viên = LCAS giảm băng thông</span></div>' +
       '<div class="tbl-wrap"><table class="values lab-table vcg-table"><thead><tr><th>VCG</th><th>Thành viên (SQ · vị trí)</th><th class="num">Dung lượng</th><th>Client</th><th class="num">Hiệu suất</th><th></th></tr></thead><tbody>' +
       rows + '</tbody></table></div></section>';
   }
@@ -599,7 +623,7 @@
       return '<tr class="tr-sum"><td colspan="3">' + esc(r[0]) + ' <span class="muted">' + esc(r[2]) + '</span></td>' + byteCols(r[1]) +
         '<td class="num">' + esc(n(r[1])) + '</td><td class="num">' + esc(n(r[1] / total * 100)) + '%</td></tr>';
     }).join('');
-    return '<div class="section-title"><h2>Tổng kết ' + esc(nm(t.u)) + '</h2><span class="muted">' +
+    return '<div class="panel-head"><h2>Tổng kết ' + esc(nm(t.u)) + '</h2><span class="hint">' +
         (byteMode ? 'kbit/s và byte mỗi 125 µs · 1 byte/125 µs = 64 kbit/s' : 'kbit/s · client + overhead + chèn + trống = tốc độ khung') + '</span></div>' +
       '<div class="stats">' +
         '<div class="stat"><div class="stat-label">Tốc độ khung đích</div><div class="stat-value">' + esc(TV().fmtRate(total)) + '</div><div class="stat-sub">' + esc(byteMode ? n(total / 64, 0) + ' byte/125 µs' : n(total, 0) + ' kbit/s') + '</div></div>' +
@@ -627,7 +651,7 @@
     var isGuest = {}; guestIds.forEach(function (id) { isGuest[id] = true; });
     items = items.concat(guestIds);
     var vi = L().vcgInfo(M, t);
-    return '<div class="section-title"><h2>Bộ đếm theo loại</h2><span class="muted">đã dùng / còn chứa được theo phương án đang chọn / tối đa của ' + esc(nm(root)) + '</span></div>' +
+    return '<div class="panel-head"><h2>Bộ đếm theo loại</h2><span class="hint">đã dùng / còn chứa được theo phương án đang chọn / tối đa của ' + esc(nm(root)) + '</span></div>' +
       '<div class="counters">' + items.map(function (id) {
         var used, cap, max = maxIn(root, id);
         if (isGuest[id]) { used = c[id] || 0; cap = max = L().capacityNow(M, t, root, id); }
@@ -641,7 +665,7 @@
           (cap !== max ? ' <span class="muted" title="Tối đa nếu đổi phương án">(tối đa ' + max + ')</span>' : '') +
           (L().portsBinding && !isGuest[id] && !isVcgItem(id) && L().portsBinding(M, root, id) ? ' <span class="muted" title="Giới hạn cổng nhánh (maxPorts) của bể TS; muốn nhiều hơn: đặt trong ODU lớn rồi ghép vào OPUC (qua ODU lồng tối đa ' + L().maxCountNested(M, root, id) + ')">trực tiếp vào TS</span>' : '') + '</span></div>' +
           '<div class="ctr-bar"><span style="width:' + pct + '%"></span></div>' +
-          '<button type="button" class="btn-ghost btn-sm" data-lfill="' + esc(id) + '"' + (used >= cap ? ' disabled' : '') + ' title="Lấp mọi chỗ còn trống bằng ' + esc(nm(id)) + '">Lấp đầy</button></div>';
+          '<button type="button" class="btn btn--sm" data-lfill="' + esc(id) + '"' + (used >= cap ? ' disabled' : '') + ' title="Lấp mọi chỗ còn trống bằng ' + esc(nm(id)) + '">Lấp đầy</button></div>';
       }).join('') + '</div>';
   }
 
@@ -708,11 +732,11 @@
         '<span class="step-n">' + (i + 1) + '</span>' +
         '<div class="step-body"><div class="step-head"><button type="button" class="link-btn" data-lsel="' + esc(s.u) + '"><b>' + esc(nm(s.u)) + '</b></button>' +
           '<span class="muted">' + (u.bytesPer125us != null ? esc(n(s.bytes, 0)) + ' B/125 µs · ' + esc(TV().fmtRate(s.kbps)) : esc(TV().fmtRate(s.kbps))) + (s.vcgStep === 'members' ? ' mỗi thành viên' : '') + '</span>' +
-          (fr ? '<a class="btn-ghost btn-sm" href="#t/' + esc(fr.id) + '">▦ Xem lưới</a>' : '') + '</div>' +
+          (fr ? '<a class="btn btn--sm" href="#t/' + esc(fr.id) + '">' + ic('grid-3x3', { size: 14 }) + 'Xem lưới</a>' : '') + '</div>' +
           desc + (i ? '<div class="step-eff">' + effTxt + '<span class="effbar"><span style="width:' + Math.min(100, eff) + '%"></span></span></div>' : '') +
         '</div></li>';
     }).reverse().join('');
-    return '<div class="section-title"><h2>Đóng gói từng bước</h2><span class="muted">từ tín hiệu client đi lên ' + esc(nm(root)) + '</span></div>' +
+    return '<div class="panel-head"><h2>Đóng gói từng bước</h2><span class="hint">từ tín hiệu client đi lên ' + esc(nm(root)) + '</span></div>' +
       '<div class="toolbar"><span class="toolbar-label">Client</span><div class="seg-group">' + clients.map(function (id) {
         var on = id === cl;
         return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-lstepc="' + esc(id) + '" aria-pressed="' + on + '">' + esc(nm(id)) + '</button>';
@@ -721,9 +745,9 @@
         var on = r === route;
         return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-lstepv="' + esc(r.vcg || '') + '" aria-pressed="' + on + '">' + esc(nm(r.vcg)) + '</button>';
       }).join('') + '</div>' : '') +
-      '<button type="button" class="btn-ghost" data-lstep="up"' + (k >= steps.length ? ' disabled' : '') + '>↑ Lên một cấp</button>' +
-      '<button type="button" class="btn-ghost" data-lstep="all"' + (k >= steps.length ? ' disabled' : '') + '>Hiện hết</button>' +
-      '<button type="button" class="btn-ghost" data-lstep="reset"' + (k <= 1 ? ' disabled' : '') + '>Về đầu</button>' +
+      '<button type="button" class="btn btn--primary" data-lstep="up"' + (k >= steps.length ? ' disabled' : '') + '>' + ic('corner-left-up', { size: 14 }) + 'Lên một cấp</button>' +
+      '<button type="button" class="btn" data-lstep="all"' + (k >= steps.length ? ' disabled' : '') + '>' + ic('list-plus', { size: 14 }) + 'Hiện hết</button>' +
+      '<button type="button" class="btn" data-lstep="reset"' + (k <= 1 ? ' disabled' : '') + '>' + ic('rotate-ccw', { size: 14 }) + 'Về đầu</button>' +
       '<span class="muted">bước ' + k + '/' + steps.length + '</span></div>' +
       '<ol class="steps">' + list + '</ol>';
   }
@@ -778,7 +802,7 @@
         (parents.length ? '<dt>Nằm trong</dt><dd>' + parents.map(function (p) { return '<a href="#" data-lunit="' + esc(p) + '">' + esc(nm(p)) + '</a>'; }).join(', ') + '</dd>' : '') +
       '</dl>' + (u.desc ? '<p>' + esc(u.desc) + '</p>' : '') +
       (acc ? '<h3>Cách lấp (phương án)</h3><ul class="plain unit-acc">' + acc + '</ul>' : '<p class="muted">Tín hiệu client — điểm bắt đầu của cây ghép.</p>') +
-      (fr ? '<p><a class="btn-ghost btn-link" href="#t/' + esc(fr.id) + '">▦ Xem lưới ' + (fr.grid && fr.grid.cellBits === 1 ? 'bit ' : 'byte ') + esc(fr.name) + '</a></p>' : '') + '</div>';
+      (fr ? '<p><a class="btn btn--sm r2t-link" href="#t/' + esc(fr.id) + '">' + ic('grid-3x3', { size: 14 }) + 'Xem lưới ' + (fr.grid && fr.grid.cellBits === 1 ? 'bit ' : 'byte ') + esc(fr.name) + '</a></p>' : '') + '</div>';
     if (!quiet && window.matchMedia && window.matchMedia('(max-width: 1240px)').matches) {
       var d = document.getElementById('detail'); if (d.scrollIntoView) d.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

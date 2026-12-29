@@ -1225,82 +1225,86 @@
     var score = s.qs.filter(function (q, j) { return s.ans[j] === q.answer; }).length;
     var answered = s.ans.filter(function (a) { return a != null; }).length;
     var head =
-      '<section class="stack-head"><div class="head-top"><span class="eyebrow">Ôn tập · tự sinh từ dữ liệu</span>' +
+      '<section class="stack-head quiz-head"><div class="head-top"><span class="eyebrow">Ôn tập · tự sinh từ dữ liệu</span>' +
       '<h1 class="stack-title">Ôn tập — ' + esc(topicName(qv.topic)) + '</h1>' +
       '<p class="stack-summary">Câu hỏi trắc nghiệm sinh từ chính dữ liệu khung/đơn vị của ứng dụng. Mỗi câu có đúng một đáp án; trả lời xong xem giải thích và mở ngay chỗ tương ứng.</p></div>' +
+      // thanh trái chỉ có một mục "Ôn tập" → chọn chủ đề ở đây (không trùng nav)
       '<div class="toolbar quiz-bar" role="toolbar" aria-label="Chủ đề">' +
-        '<span class="toolbar-label">Chủ đề</span><div class="seg-group">' +
+        '<span class="toolbar-label">Chủ đề</span><div class="seg">' +
         topics.map(function (t) {
           var on = t.id === qv.topic;
-          return '<a class="seg-btn' + (on ? ' is-on' : '') + '" href="#quiz/' + esc(t.id) + '" title="' + esc(t.hint) + '"' + (on ? ' aria-current="page"' : '') + '>' + esc(t.name) + '</a>';
-        }).join('') + '</div></div>' +
-      '<div class="toolbar quiz-bar">' +
-        '<span class="toolbar-label">Số câu</span><div class="seg-group">' +
-        [10, 20].map(function (n) { var on = qv.store.n === n; return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-qn="' + n + '" aria-pressed="' + on + '">' + n + '</button>'; }).join('') + '</div>' +
-        '<label class="quiz-seed"><span class="toolbar-label">Mã bộ câu</span><input type="text" inputmode="numeric" maxlength="12" value="' + esc(s.review ? '' : s.seed) + '" placeholder="' + (s.review ? 'ôn câu sai' : '') + '" data-qseed aria-label="Mã bộ câu"></label>' +
-        '<button type="button" class="btn-ghost" data-qact="seed">Dùng mã</button>' +
-        '<button type="button" class="btn-ghost" data-qact="new">Bộ mới</button>' +
-        (s.review ? '' : '<button type="button" class="btn-ghost" data-qact="redo">Làm lại bộ này</button>') +
-        '<button type="button" class="btn-ghost" data-qact="review"' + (wl ? '' : ' disabled') + '>Ôn lại câu sai (' + wl + ')</button>' +
-      '</div></section>';
+          return '<a href="#quiz/' + esc(t.id) + '" title="' + esc(t.hint) + '"' + (on ? ' aria-current="page"' : '') + '>' + esc(t.name) + '</a>';
+        }).join('') + '</div></div></section>';
     var body;
     if (!s.qs.length) {
       body = '<section class="card"><p class="muted">Chưa sinh được câu hỏi cho chủ đề này (dữ liệu chưa nạp?).</p></section>';
-    } else if (s.done) {
-      body = renderSummary(s, score);
     } else {
-      body = renderQuestion(s, answered, score);
+      // ≥ 1100 px: [câu hỏi | phiên làm bài]; hẹp: câu hỏi trước
+      body = '<div class="page-grid quiz-duo">' + (s.done ? renderSummary(s, score) : renderQuestion(s, answered, score)) + sessionHtml(s, answered, score, wl) + '</div>';
     }
     v.innerHTML = head + body;
     renderSide();
+    if (root.FSToc) root.FSToc.set(s.qs.length ? [{ id: s.done ? 'quiz-res' : 'quiz-cur', label: s.done ? 'Kết quả' : 'Câu hỏi' }, { id: 'quiz-sess', label: 'Phiên làm bài' }] : []);
+  }
+  function ico(name, o) { return root.FSIcon ? root.FSIcon(name, o) : ''; }
+  /** Khối "Phiên làm bài": tiến độ, danh sách câu, số câu, mã bộ câu và các lệnh bộ câu. */
+  function sessionHtml(s, answered, score, wl) {
+    var pct = Math.round(answered / s.n * 100);
+    return '<aside class="card quiz-side" id="quiz-sess" aria-labelledby="quiz-sess-t"><div class="section-title"><h2 id="quiz-sess-t">Phiên làm bài</h2></div>' +
+      '<div class="quiz-prog"><span>Câu <b>' + (s.i + 1) + '</b>/' + s.n + (s.review ? ' · ôn câu sai' : ' · mã ' + esc(s.seed)) + '</span>' +
+      '<span class="quiz-score">Đúng ' + score + '/' + answered + '</span>' +
+      '<span class="quiz-track" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div>' +
+      '<div class="quiz-dots" role="group" aria-label="Danh sách câu">' + s.qs.map(function (x, j) {
+        var st = s.ans[j] == null ? '' : s.ans[j] === x.answer ? ' is-ok' : ' is-bad';
+        var sl = s.ans[j] == null ? 'chưa làm' : s.ans[j] === x.answer ? 'đúng' : 'sai';
+        return '<button type="button" class="quiz-dot' + st + (j === s.i && !s.done ? ' is-cur' : '') + '" data-qgo="' + j + '" aria-label="Câu ' + (j + 1) + ' (' + sl + ')" title="Câu ' + (j + 1) + ' — ' + sl + '"' + (j === s.i && !s.done ? ' aria-current="true"' : '') + '>' + (j + 1) + '</button>';
+      }).join('') + '</div>' +
+      '<div class="toolbar"><span class="toolbar-label">Số câu</span><div class="seg">' +
+        [10, 20].map(function (n) { var on = qv.store.n === n; return '<button type="button" data-qn="' + n + '" aria-pressed="' + on + '">' + n + '</button>'; }).join('') + '</div></div>' +
+      '<div class="toolbar"><label class="quiz-seed"><span class="toolbar-label">Mã bộ câu</span><input type="text" inputmode="numeric" maxlength="12" value="' + esc(s.review ? '' : s.seed) + '" placeholder="' + (s.review ? 'ôn câu sai' : '') + '" data-qseed aria-label="Mã bộ câu"></label>' +
+        '<button type="button" class="btn" data-qact="seed" title="Sinh lại đúng bộ câu của mã này (Enter)">' + ico('hash') + 'Dùng mã</button></div>' +
+      '<div class="toolbar">' +
+        '<button type="button" class="btn' + (s.done ? ' btn--primary' : '') + '" data-qact="new" title="Bộ câu mới với mã ngẫu nhiên">' + ico('dices') + 'Bộ mới</button>' +
+        (s.review ? '' : '<button type="button" class="btn" data-qact="redo" title="Làm lại từ câu 1, cùng mã">' + ico('rotate-ccw') + 'Làm lại bộ này</button>') +
+        '<button type="button" class="btn" data-qact="review"' + (wl ? '' : ' disabled') + '>' + ico('list-restart') + 'Ôn lại câu sai (' + wl + ')</button></div>' +
+      '<p class="muted quiz-keys">Phím: 1–4 hoặc A–D để chọn · Enter / → câu tiếp · ← câu trước</p></aside>';
   }
   function renderQuestion(s, answered, score) {
     var q = s.qs[s.i], a = s.ans[s.i], done = a != null;
-    var pct = Math.round(answered / s.n * 100);
-    var html = '<section class="card quiz-card" aria-label="Câu hỏi">' +
-      '<div class="quiz-prog"><span>Câu <b>' + (s.i + 1) + '</b>/' + s.n + (s.review ? ' · ôn câu sai' : ' · seed ' + esc(s.seed)) + '</span>' +
-      '<span class="quiz-score">Đúng ' + score + '/' + answered + '</span>' +
-      '<span class="quiz-track" aria-hidden="true"><i style="width:' + pct + '%"></i></span></div>' +
-      '<div class="quiz-dots" role="tablist" aria-label="Danh sách câu">' + s.qs.map(function (x, j) {
-        var st = s.ans[j] == null ? '' : s.ans[j] === x.answer ? ' is-ok' : ' is-bad';
-        return '<button type="button" class="quiz-dot' + st + (j === s.i ? ' is-cur' : '') + '" data-qgo="' + j + '" aria-label="Câu ' + (j + 1) + '"' + (j === s.i ? ' aria-current="true"' : '') + '>' + (j + 1) + '</button>';
-      }).join('') + '</div>' +
-      '<div class="quiz-meta"><span class="chip">' + esc(q.typeName || '') + '</span><span class="chip">' + esc(topicName(q.topic)) + '</span></div>' +
+    var html = '<section class="card quiz-card" id="quiz-cur" aria-label="Câu hỏi">' +
+      '<div class="quiz-meta"><span class="chip">Câu ' + (s.i + 1) + '/' + s.n + '</span><span class="chip">' + esc(q.typeName || '') + '</span><span class="chip">' + esc(topicName(q.topic)) + '</span></div>' +
       '<h2 class="quiz-q">' + esc(q.prompt) + '</h2>' +
       '<div class="quiz-opts" role="group" aria-label="Các lựa chọn">' + q.options.map(function (o, k) {
         var cls = '';
         if (done) cls = k === q.answer ? ' is-ok' : k === a ? ' is-bad' : ' is-dim';
         return '<button type="button" class="quiz-opt' + cls + '" data-qans="' + k + '"' + (done ? ' aria-disabled="true"' : '') + '>' +
           '<span class="quiz-letter">' + LETTERS[k] + '</span><span class="quiz-otext">' + esc(o) + '</span>' +
-          (done && k === q.answer ? '<span class="quiz-mark" aria-label="Đáp án đúng">✓</span>' : done && k === a ? '<span class="quiz-mark" aria-label="Bạn chọn">✗</span>' : '') + '</button>';
+          (done && k === q.answer ? '<span class="quiz-mark" aria-label="Đáp án đúng">' + ico('check', { size: 14 }) + 'đúng</span>' : done && k === a ? '<span class="quiz-mark" aria-label="Bạn chọn">' + ico('x', { size: 14 }) + 'bạn chọn</span>' : '') + '</button>';
       }).join('') + '</div>';
     if (done) {
       var ok = a === q.answer;
-      html += '<div class="quiz-fb ' + (ok ? 'is-ok' : 'is-bad') + '" aria-live="polite"><strong>' + (ok ? 'Đúng!' : 'Chưa đúng — đáp án: ' + LETTERS[q.answer] + '. ' + esc(q.options[q.answer])) + '</strong>' +
+      html += '<div class="quiz-fb ' + (ok ? 'is-ok' : 'is-bad') + '" aria-live="polite"><strong>' + ico(ok ? 'check' : 'x') + '<span>' + (ok ? 'Đúng!' : 'Chưa đúng — đáp án: ' + LETTERS[q.answer] + '. ' + esc(q.options[q.answer])) + '</span></strong>' +
         (q.explain ? '<p>' + esc(q.explain) + '</p>' : '') +
         (q.open && q.open.kind === 'conn' ? '<p><a class="quiz-link" href="#conn/' + esc(encodeURIComponent(q.open.id)) + '">Xem ' + esc(q.open.label || q.open.id) + ' →</a></p>' : '') + '</div>';
     }
     html += '<div class="quiz-nav">' +
-      '<button type="button" class="btn-ghost" data-qgo="' + (s.i - 1) + '"' + (s.i ? '' : ' disabled') + '>← Câu trước</button>' +
-      (done && q.open ? '<button type="button" class="btn-ghost" data-qopen="1" title="Mở ' + esc(q.open.label || '') + '">Mở ở đây ↗ <span class="muted">' + esc(q.open.label || '') + '</span></button>' : '') +
-      (s.i < s.n - 1 ? '<button type="button" class="btn-ghost' + (done ? ' is-on' : '') + '" data-qgo="' + (s.i + 1) + '">Câu tiếp →</button>'
-        : '<button type="button" class="btn-ghost' + (done ? ' is-on' : '') + '" data-qact="finish"' + (s.ans.every(function (x) { return x != null; }) ? '' : ' disabled') + '>Xem kết quả</button>') +
-      '</div><p class="muted quiz-keys">Phím: 1–4 hoặc A–D để chọn · Enter / → câu tiếp · ← câu trước</p></section>';
+      '<button type="button" class="btn" data-qgo="' + (s.i - 1) + '"' + (s.i ? '' : ' disabled') + ' title="Câu trước (←)">' + ico('chevron-left') + 'Câu trước</button>' +
+      (done && q.open ? '<button type="button" class="btn" data-qopen="1" title="Mở ' + esc(q.open.label || '') + ' trong ứng dụng; nút Quay lại của trình duyệt về đúng câu này">Mở ở đây <span class="muted">' + esc(q.open.label || '') + '</span></button>' : '') +
+      (s.i < s.n - 1 ? '<button type="button" class="btn' + (done ? ' btn--primary' : '') + '" data-qgo="' + (s.i + 1) + '" title="Câu tiếp (→ hoặc Enter)">Câu tiếp' + ico('chevron-right') + '</button>'
+        : '<button type="button" class="btn' + (done ? ' btn--primary' : '') + '" data-qact="finish"' + (s.ans.every(function (x) { return x != null; }) ? '' : ' disabled') + '>' + ico('flag') + 'Xem kết quả</button>') +
+      '</div></section>';
     return html;
   }
   function renderSummary(s, score) {
     var pct = s.n ? Math.round(score / s.n * 100) : 0;
-    return '<section class="card quiz-card" aria-label="Kết quả">' +
+    return '<section class="card quiz-card" id="quiz-res" aria-label="Kết quả">' +
       '<h2>Kết quả: ' + score + '/' + s.n + ' (' + pct + '%)</h2>' +
-      '<p class="muted">' + (s.review ? 'Bộ ôn câu sai' : 'Mã bộ câu ' + esc(s.seed) + ' — nhập lại mã này để làm đúng bộ câu cũ.') + '</p>' +
+      '<p class="muted">' + (s.review ? 'Bộ ôn câu sai' : 'Mã bộ câu ' + esc(s.seed) + ' — nhập lại mã này để làm đúng bộ câu cũ.') + ' Bộ mới, làm lại, ôn câu sai: ở khối Phiên làm bài.</p>' +
       '<ol class="quiz-sum">' + s.qs.map(function (q, j) {
         var ok = s.ans[j] === q.answer;
-        return '<li class="' + (ok ? 'is-ok' : 'is-bad') + '"><button type="button" class="btn-link" data-qgo="' + j + '">' + (ok ? '✓ ' : '✗ ') + esc(q.prompt) + '</button>' +
+        return '<li class="' + (ok ? 'is-ok' : 'is-bad') + '"><button type="button" class="btn-link" data-qgo="' + j + '">' + ico(ok ? 'check' : 'x', { size: 14, label: ok ? 'Đúng' : 'Sai' }) + '<span>' + esc(q.prompt) + '</span></button>' +
           (ok ? '' : '<div class="muted">Đáp án: ' + esc(q.options[q.answer]) + '</div>') + '</li>';
-      }).join('') + '</ol>' +
-      '<div class="quiz-nav">' + (s.review ? '' : '<button type="button" class="btn-ghost" data-qact="redo">Làm lại bộ này</button>') +
-      '<button type="button" class="btn-ghost is-on" data-qact="new">Bộ mới</button>' +
-      '<button type="button" class="btn-ghost" data-qact="review"' + (wrongList(s.topic).length ? '' : ' disabled') + '>Ôn lại câu sai (' + wrongList(s.topic).length + ')</button></div></section>';
+      }).join('') + '</ol></section>';
   }
   function renderSide() {
     var rows = TOPICS.map(function (t) {

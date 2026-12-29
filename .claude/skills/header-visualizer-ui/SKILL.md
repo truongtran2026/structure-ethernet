@@ -51,7 +51,7 @@ Phần vẽ chỉ đọc model này. Tách như vậy để QA kiểm tra số l
    vị trí trong header (bit x–y), offset tuyệt đối trong frame, `desc`, bảng `values`, giá trị trong ngữ cảnh
    (`set`), điều kiện optional + công tắc bật/tắt, `standard`.
 
-6. **Mở rộng toàn cục** (mọi route; GD14h, phản hồi "các tab khác cũng cần bung"): nút `#full-btn` "⛶ Mở rộng/Thu lại" trên thanh trên (cạnh nút chủ đề)
+6. **Mở rộng toàn cục** (mọi route; GD14h, phản hồi "các tab khác cũng cần bung"): nút `#full-btn` (icon `maximize-2`/`minimize-2` + "Mở rộng/Thu lại", Z3) trên thanh trên (cạnh nút chủ đề)
    và phím **Shift+F** (không bắt khi đang gõ trong input/select/textarea). Bật → `body.app-full` (CSS chỉ từ 900 px; dưới 900 px nút ẩn và giữ hành vi điện thoại):
    - `.layout` bỏ `max-width` và còn một cột → vùng chính ≥ 95 % chiều ngang;
    - `#sidebar` thành ngăn kéo trái: nút ☰ "Danh mục" (`#menu-btn`, hiện khi Mở rộng) mở, Esc / bấm nền mờ / chọn một mục thì đóng;
@@ -60,6 +60,27 @@ Phần vẽ chỉ đọc model này. Tách như vậy để QA kiểm tra số l
      thì tự mở ngăn kéo. #prot dùng ngăn kéo "Hướng dẫn" riêng nên `#detail-btn` ẩn ở đó;
    - nhớ trong `localStorage['fs.full.v1']` ('1'/'0'); `setFull` bắn `resize` (30 ms và 300 ms) + sự kiện `fs-full` để canvas/SVG vẽ lại theo bề rộng mới.
    View nào có `max-width` cố định cho vùng nội dung phải để `body.app-full` nới ra; không đặt nút Mở rộng thứ hai trong view.
+
+## Khung chung Z3 (R1, 2026-12-29) — hướng A "Bàn kỹ sư" + chữ thân 14 px + mục lục trong trang
+
+Hợp đồng đầy đủ: `_workspace/Z3_R1_contract.md`. Tóm tắt — **mục này thắng mục "Token & thành phần chung (X4)" bên dưới khi khác nhau**:
+- Vỏ: thanh trên 44 px (thương hiệu · breadcrumb `#crumb` · tìm `#search` Ctrl K · Hướng dẫn · Chi tiết · Mở rộng · sáng/tối icon);
+  `#sidebar` = rail 4 khu (Tra cứu / Thực hành / Công cụ / Ôn tập) + cây của khu đang xem; `#main` dùng hết bề rộng (không max-width),
+  là container query `main`; `#insp` (bảng chi tiết, chứa `#detail`) gắn phải, thu bằng nút "Chi tiết"/phím I (`fs.insp.v1`), ẩn khi rỗng.
+- Token: viền 1 px, không bóng (`--shadow: none`, hộp nổi `--shadow-pop`), bo 2/3/4 px, thân 14 px; `--sel` (cam) = phần tử đang chọn ở mọi khung,
+  `--hl` = hover liên kết, `--accent` = tương tác.
+- Lớp chung: `.page`, `.page-grid` (2 cột khi vùng nội dung ≥ 1100 px), `.panel` + `.panel-head`, `.toolbar`, `.tools`, `.seg` (aria-pressed),
+  `.chip` (button/a chọn được), `.btn` / `.btn--ghost` / `.btn--primary` / `.btn--sm`, `.btn-icon`; cây dạng bảng `.tree--table` (+ `style="--lvl:n"` mỗi dòng).
+- Icon: `window.FSIcon(name, {size, label, cls})` (js/icons.js, Lucide ISC, sinh bằng `_workspace/Z3_R1_build-icons.cjs`); HTML tĩnh `data-icon`.
+  Nút = icon + chữ; chỉ icon khi cực phổ biến (tìm, đóng, menu, sáng/tối, thu/phóng, khôi phục) và luôn có `aria-label` + `title`. Một icon một nghĩa.
+- Mục lục: view gọi `FSToc.set([{id,label}])` sau khi vẽ; hiện dưới mục đang xem ở thanh trái; nav.js `clear()` khi đổi route.
+- Trang IP: đầu trang (H1 + dải số cùng hàng) → bản đồ frame (biến thể ngay trên bản đồ) → `.page-grid` [cây dạng bảng | sơ đồ bit của header đang chọn];
+  vùng hẹp hơn 1100 px thì sơ đồ bit nằm trong header đang bung như cũ.
+- Từng trang (R2, 2026-12-30): phần chính lên màn đầu ở 1440×900; hai cột qua container query `main`: `#sim` `.sim-duo` [sơ đồ | điều khiển + nhật ký + bộ đếm],
+  `#calc` `.calc-split` [ô nhập dính | kết quả] (≥ 960 px), `#calc/cm` `.cm-duo`, `#quiz` `.quiz-duo` [câu | phiên làm bài], Đấu nối `.page-grid.cgrid`
+  [mặt cắm dính | bảng chân], lab palette `clamp(240px, 21%, 330px)`. Điều khiển trùng thanh trái (chip kịch bản #sim, tab cơ chế #prot, chọn 400ZR/800ZR,
+  tab #calc) mang lớp `.nav-dup` / thay bằng một `select`: chỉ hiện khi thanh trái ẩn (< 820 px hoặc Mở rộng). "Phóng to sơ đồ" dùng `zoom-in`,
+  khác `maximize-2` của Mở rộng toàn cục. Icon mới thêm vào danh sách trong build-icons rồi chạy lại — không chép tay path.
 
 ## Token & thành phần chung (X4, 2026-12-27)
 

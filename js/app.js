@@ -12,11 +12,12 @@
     tunnel: 'Tunnel', payload: 'Payload', trailer: 'Trailer'
   };
   var LEVELS = [
-    { n: 0, label: 'Thu gọn tất cả', hint: 'Chỉ hiện các nhóm cấp stack và header' },
-    { n: 1, label: 'Cấp header', hint: 'Bung nhóm stack, mỗi header một dòng' },
-    { n: 2, label: 'Cấp nhóm trường', hint: 'Bung header, các nhóm trường gộp thành một khối' },
-    { n: 3, label: 'Bung tất cả', hint: 'Hiện mọi trường và bit' }
+    { n: 0, label: 'Thu', icon: 'chevrons-down-up', hint: 'Thu gọn tất cả: chỉ hiện các nhóm cấp stack và header' },
+    { n: 1, label: 'Header', hint: 'Cấp header: bung nhóm stack, mỗi header một dòng' },
+    { n: 2, label: 'Nhóm trường', hint: 'Cấp nhóm trường: bung header, các nhóm trường gộp thành một khối' },
+    { n: 3, label: 'Bung', icon: 'chevrons-up-down', hint: 'Bung tất cả: hiện mọi trường và bit' }
   ];
+  function icon(name, o) { return window.FSIcon ? window.FSIcon(name, o) : ''; }
   var STORE_PREFIX = 'ethviz.v1.';
 
   var GROUPBY_KEY = 'ethviz.groupBy';
@@ -185,8 +186,10 @@
     var top = roleMode() ? app.runs : app.model.nodes;
     $('#tree').innerHTML = top.map(function (n) { return renderNode(n, 1); }).join('') ||
       '<p class="muted">Stack này chưa có header nào.</p>';
+    renderBits();
     renderDetail();
     setHelp();
+    setToc();
     restoreFocus();
     layoutRoleBand();
     applyHighlight(app.hl);
@@ -237,12 +240,11 @@
       '</div>';
   }
 
-  /** Dưới bản đồ frame: biến thể kích thước (gọn) + giải thích stack (gập). */
+  /** Dưới bản đồ frame: giải thích stack (gập). Biến thể kích thước nằm ngay trên bản đồ (renderFrameMap). */
   function renderExtra() {
     var st = app.current;
     var base = st.compareTo && app.stacks.filter(function (s) { return s.id === st.compareTo; })[0];
-    return renderVariantCard() +
-      (st.detail ? '<details class="stack-detail"><summary>Giải thích stack này</summary><p>' + esc(st.detail) + '</p>' +
+    return (st.detail ? '<details class="stack-detail" id="ip-explain"><summary>Giải thích stack này</summary><p>' + esc(st.detail) + '</p>' +
         (base ? '<p class="muted">So sánh với <a href="#' + attr(base.id) + '">' + esc(base.name) + '</a>: header được thêm có nhãn <span class="badge badge--add">+ thêm</span>.</p>' : '') +
         '</details>' : '');
   }
@@ -251,20 +253,21 @@
   function renderToolbar() {
     var levelBtns = LEVELS.map(function (L) {
       var on = app.state.level === L.n;
-      return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-level="' + L.n + '" title="' + attr(L.hint) +
-        '" aria-pressed="' + on + '">' + esc(L.label) + '</button>';
+      return '<button type="button" data-level="' + L.n + '" title="' + attr(L.hint) +
+        '" aria-pressed="' + on + '">' + (L.icon ? icon(L.icon, { size: 14 }) : '') + esc(L.label) + '</button>';
     }).join('');
     // .tb-item giữ nhãn và nhóm nút của nó trên cùng một dòng khi hàng phải xuống dòng
     return '<div class="toolbar tree-tools" role="toolbar" aria-label="Cách hiển thị cây">' +
-        (app.model.hasRoles ? '<span class="tb-item"><span class="toolbar-label">Nhóm theo</span>' +
-          '<div class="seg-group" role="group" aria-label="Nhóm theo">' + GROUPBY.map(function (g) {
+        (app.model.hasRoles ? '<span class="tb-item">' +
+          '<div class="seg" role="group" aria-label="Nhóm theo" title="Nhóm theo cấu trúc hoặc vai trò đóng gói">' + GROUPBY.map(function (g) {
             var on = (roleMode() ? 'role' : 'struct') === g.id;
-            return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-groupby="' + g.id + '" title="' + attr(g.hint) +
+            return '<button type="button" data-groupby="' + g.id + '" title="' + attr(g.hint) +
               '" aria-pressed="' + on + '">' + esc(g.label) + '</button>';
           }).join('') + '</div></span>' : '') +
-        '<span class="tb-item"><span class="toolbar-label">Cấp hiển thị</span>' +
-        '<div class="seg-group" role="group" aria-label="Cấp hiển thị">' + levelBtns + '</div></span>' +
-        '<button type="button" class="btn-ghost" data-action="reset" title="Xoá mọi thay đổi thu gọn/bật tắt/độ dài của stack này">Khôi phục mặc định</button>' +
+        '<span class="tb-item">' +
+        '<div class="seg" role="group" aria-label="Cấp hiển thị" title="Cấp hiển thị của cây">' + levelBtns + '</div></span>' +
+        '<button type="button" class="btn-icon" data-action="reset" aria-label="Khôi phục mặc định" title="Khôi phục mặc định: xoá mọi thay đổi thu gọn/bật tắt/độ dài của stack này">' +
+          (icon('rotate-ccw') || '↺') + '</button>' +
       '</div>';
   }
   function stat(label, value, sub, tip) {
@@ -299,13 +302,16 @@
         '<span class="fm-size">' + (n.missing ? '?' : esc(num(bytes)) + ' B') + '</span></button>';
     }
     var body = app.model.nodes.map(seg).join('');
+    var hasAdded = /fm-add/.test(body);
     var legend = Object.keys(LAYER_LABEL).filter(function (k) { return layers[k]; }).map(function (k) {
       return '<span class="lg-item"><span class="lg-sw layer-' + k + '"></span>' + esc(LAYER_LABEL[k]) + '</span>';
     }).join('');
     var roles = app.runs.length > 0;
-    return '<div class="section-title"><h2>Bản đồ frame</h2><span class="muted">độ rộng tỉ lệ theo byte · bấm để xem chi tiết</span></div>' +
+    return '<div class="panel-head"><h2>Bản đồ frame</h2><span class="hint">rộng theo số byte; bấm một khối để xem field</span></div>' +
+      renderVariantCard() +
       '<div class="fm-scroll"><div class="fm-stage">' + (roles ? renderRoleBand() : '') + '<div class="fm">' + body + '</div></div></div>' +
-      '<div class="legend">' + legend + '<span class="lg-item"><span class="lg-sw lg-wire"></span>Chỉ trên dây</span></div>' +
+      '<div class="legend">' + legend + '<span class="lg-item"><span class="lg-sw lg-wire"></span>Chỉ trên dây</span>' +
+        (hasAdded ? '<span class="lg-item" title="Header được thêm so với stack gốc (+ thêm)"><span class="lg-add" aria-hidden="true"></span>Header thêm khi đóng gói</span>' : '') + '</div>' +
       (roles ? renderRoleLegend() : '');
   }
 
@@ -373,16 +379,25 @@
   }
 
   // ---------- cây cấu trúc ----------
+  // Nút caret không vào thứ tự Tab và ẩn với trình đọc màn hình: dòng (treeitem) đã có aria-expanded + phím ←/→.
   function caret(node, open) {
     if (!canOpen(node)) return '<span class="caret caret--none" aria-hidden="true"></span>';
-    return '<button type="button" class="caret" data-action="toggle" tabindex="-1" aria-hidden="true">' + (open ? '▾' : '▸') + '</button>';
+    return '<button type="button" class="caret" data-action="toggle" tabindex="-1" aria-hidden="true" title="' + (open ? 'Thu gọn' : 'Bung') + '">' +
+      (icon('chevron-right', { size: 14 }) || (open ? '▾' : '▸')) + '</button>';
   }
 
   function rowAttrs(node, level, open) {
     var sel = app.state.selected === node.path;
     return ' role="treeitem" aria-level="' + level + '"' + (canOpen(node) ? ' aria-expanded="' + open + '"' : '') +
-      ' aria-selected="' + sel + '" tabindex="-1" data-path="' + attr(node.path) + '" data-hl="' + attr(node.path) + '"';
+      ' aria-selected="' + sel + '" tabindex="-1" data-path="' + attr(node.path) + '" data-hl="' + attr(node.path) + '" style="--lvl:' + level + '"';
   }
+  /** Cột "vai trò" của cây dạng bảng (chỉ khi stack có role). */
+  function roleCell(n) {
+    if (!app.model.hasRoles || n.kind !== 'header') return '';
+    var R = EthViz.roleInfo(n.role || (n.wire ? 'link' : null));
+    return '<span class="row-role ' + roleCls(R.id) + '" title="' + attr(R.desc) + '">' + esc(R.name) + '</span>';
+  }
+  function szShort(bits) { return bits % 8 === 0 ? num(bits / 8) + ' B' : bits + ' bit'; }
 
   function renderNode(node, level) {
     if (node.kind === 'rrun') return renderRun(node, level);
@@ -393,13 +408,14 @@
 
   function renderSGroup(n, level) {
     var open = isOpen(n);
-    return '<div class="node node--sgroup layer-' + n.layer + (open ? ' is-open' : '') + '">' +
+    return '<div class="node node--sgroup layer-' + n.layer + (open ? ' is-open' : '') + '" style="--lvl:' + level + '">' +
       '<div class="row row--sgroup' + sel(n) + '"' + rowAttrs(n, level, open) + '>' + caret(n, open) +
         '<span class="row-icon" aria-hidden="true">▤</span>' +
-        '<span class="row-name"><span class="nm">' + esc(n.name) + '</span><span class="dash">–</span><b class="sz">' + esc(fmtBytes(n.bits)) + '</b>' +
+        '<span class="row-name"><span class="nm">' + esc(n.name) + '</span><span class="muted">' + esc(n.children.length + ' phần') + '</span>' +
         (n.addedLabel ? '<span class="badge badge--add">+ thêm</span>' : '') +
         (n.wire ? '<span class="badge badge--wire">chỉ trên dây</span>' : '') + '</span>' +
-        '<span class="row-meta">' + esc(n.children.length + ' phần') + (n.offsetBit != null ? ' · ' + esc(byteRange(n.offsetBit, n.bits)) : '') + '</span>' +
+        '<b class="sz row-sz">' + esc(szShort(n.bits)) + '</b>' +
+        '<span class="row-meta">' + (n.offsetBit != null ? esc(byteRange(n.offsetBit, n.bits)) : '') + '</span>' +
       '</div>' +
       (open ? '<div class="node-body" role="group">' + (n.note ? '<p class="note">' + esc(n.note) + '</p>' : '') +
         n.children.map(function (c) { return renderNode(c, level + 1); }).join('') + '</div>' : '') +
@@ -413,11 +429,11 @@
     return '<div class="node node--rrun ' + roleCls(r.role) + (open ? ' is-open' : '') + '">' +
       '<div class="row row--rrun' + sel(r) + '"' + rowAttrs(r, level, open) + '>' + caret(r, open) +
         '<span class="role-sw" aria-hidden="true"></span>' +
-        '<span class="row-name"><span class="nm">' + esc(r.long) + '</span><span class="dash">–</span><b class="sz">' +
-          esc(r.wire ? fmtBytes(r.wireBits) : fmtBytes(r.bits)) + '</b>' +
+        '<span class="row-name"><span class="nm">' + esc(r.long) + '</span><span class="muted">' + esc(r.headers.length + ' header') + '</span>' +
           (r.wireBits && !r.wire ? '<span class="badge badge--wire" title="Preamble/SFD đặt trong đoạn này nhưng không tính vào kích thước frame">+' + esc(fmtBytes(r.wireBits)) + ' trên dây</span>' : '') +
           (r.wire ? '<span class="badge badge--wire">chỉ trên dây</span>' : '') + '</span>' +
-        '<span class="row-meta">' + esc(r.headers.length + ' header' + (range ? ' · ' + range : '')) + '</span>' +
+        '<b class="sz row-sz">' + esc(szShort(r.wire ? r.wireBits : r.bits)) + '</b>' +
+        '<span class="row-meta">' + esc(range) + '</span>' +
         '<span class="row-desc">' + esc(r.desc) + '</span>' +
       '</div>' +
       (open ? '<div class="node-body" role="group">' + r.headers.map(function (h) { return renderNode(h, level + 1); }).join('') + '</div>' : '') +
@@ -434,20 +450,21 @@
         '<span class="row-meta">' + esc(n.error) + '</span></div></div>';
     }
     var open = isOpen(n);
-    var meta = [n.bits + ' bit'];
     var av = n.variants && n.variants.length ? variantOf(n, n.activeVariantId) : null;
-    if (n.offsetBit != null) meta.push(byteRange(n.offsetBit, n.bits));
-    return '<div class="node node--header layer-' + n.layer + (open ? ' is-open' : '') + (n.wire ? ' is-wire' : '') + '">' +
+    return '<div class="node node--header layer-' + n.layer + (open ? ' is-open' : '') + (n.wire ? ' is-wire' : '') + '" style="--lvl:' + level + '">' +
       '<div class="row row--header' + sel(n) + '"' + rowAttrs(n, level, open) + '>' + caret(n, open) +
         '<span class="swatch layer-' + n.layer + '" aria-hidden="true"></span>' +
-        '<span class="row-name"><span class="nm">' + esc(n.name) + '</span><span class="dash">–</span><b class="sz">' + esc(fmtBytes(n.bits)) + '</b>' +
-          (n.variantRange && n.variantRange.min !== n.variantRange.max ? '<span class="badge badge--range" title="Kích thước thay đổi theo biến thể">' + esc(n.variantRange.min + '–' + n.variantRange.max + ' B') + '</span>' : '') +
-          (av ? '<span class="badge badge--var" title="Biến thể đang khớp">' + esc(av.name) + '</span>' : '') +
+        // một dòng như bảng: tên ngắn + nhãn ngữ cảnh + "+ thêm" trước; tên đầy đủ, biến thể, khoảng kích thước sau (bị cắt trước khi hẹp)
+        '<span class="row-name" title="' + attr(n.name + (n.label ? ' — ' + n.label : '')) + '"><span class="nm">' + esc(n.short || n.name) + '</span>' +
           (n.label ? '<span class="chip">' + esc(n.label) + '</span>' : '') +
           (n.addedLabel ? '<span class="badge badge--add">+ thêm</span>' : '') +
           (n.wire ? '<span class="badge badge--wire">chỉ trên dây</span>' : '') +
-        '</span>' +
-        '<span class="row-meta">' + esc(meta.join(' · ')) + '</span>' +
+          (n.short && n.short !== n.name ? '<span class="abbr">' + esc(n.name) + '</span>' : '') +
+          (av ? '<span class="badge badge--var" title="Biến thể đang khớp">' + esc(av.name) + '</span>' : '') +
+          (n.variantRange && n.variantRange.min !== n.variantRange.max ? '<span class="badge badge--range" title="Kích thước thay đổi theo biến thể">' + esc(n.variantRange.min + '–' + n.variantRange.max + ' B') + '</span>' : '') +
+        '</span>' + roleCell(n) +
+        '<b class="sz row-sz" title="' + attr(fmtSize(n.bits)) + '">' + esc(szShort(n.bits)) + '</b>' +
+        '<span class="row-meta">' + esc(n.offsetBit != null ? byteRange(n.offsetBit, n.bits) : (n.wire ? 'chỉ trên dây' : '')) + '</span>' +
       '</div>' +
       (open ? '<div class="node-body node-body--header" role="group">' +
         (n.note ? '<p class="note">' + esc(n.note) + '</p>' : '') +
@@ -515,12 +532,10 @@
           '" data-vid="' + attr(v.id) + '" aria-pressed="' + on + '" title="' + attr(v.note || '') + '">' + esc(v.name) +
           ' <span class="var-chip-sz">· ' + esc(variantBytesTxt(v)) + '</span></button>';
       }).join('') + (custom ? '<span class="var-chip is-on is-custom" title="Cấu hình hiện tại không trùng biến thể nào">Tuỳ chỉnh <span class="var-chip-sz">· ' + esc(num(n.bits / 8)) + ' B</span></span>' : '');
-      return '<div class="vc-row" data-hl="' + attr(n.path) + '"><b class="vc-name" title="Hiện tại ' + attr(fmtBytes(n.bits)) + '">' + esc(name) + '</b>' +
+      return '<div class="vc-row" data-hl="' + attr(n.path) + '"><span class="vc-name" title="Hiện tại ' + attr(fmtBytes(n.bits)) + '; bấm một biến thể để áp dụng, kích thước frame cập nhật theo">Biến thể ' + esc(name) + '</span>' +
         '<div class="var-bar vc-chips" role="group" aria-label="Biến thể của ' + attr(n.name) + '">' + chips + '</div></div>';
     }).join('');
-    return '<section class="card var-card" aria-label="Biến thể kích thước header">' +
-      '<div class="section-title"><h2>Biến thể kích thước header</h2><span class="muted">bấm để áp dụng, kích thước frame cập nhật theo</span></div>' +
-      rows + '</section>';
+    return '<div class="var-card" role="group" aria-label="Biến thể kích thước header">' + rows + '</div>';
   }
 
   /** Mở header + các nhóm chứa field mà variant.set chạm tới để thấy từng bit (vd C, K, S). */
@@ -577,15 +592,15 @@
     }
     var name = esc(n.name) + (n.abbr && n.abbr !== n.name ? ' <span class="abbr">(' + esc(n.abbr) + ')</span>' : '');
     var cls = 'node node--' + n.kind + ' layer-' + (hdr ? hdr.layer : 'l2') + (open ? ' is-open' : '') + (n.present ? '' : ' is-off');
-    return '<div class="' + cls + '" style="--d:' + n.depth + '">' +
+    return '<div class="' + cls + '" style="--d:' + n.depth + ';--lvl:' + level + '">' +
       '<div class="row row--' + n.kind + sel(n) + '"' + rowAttrs(n, level, open) + '>' + caret(n, open) +
         '<span class="row-name"><span class="nm">' + name + '</span>' +
-          (n.kind === 'group' ? '<span class="dash">–</span><b class="sz">' + esc(size) + '</b>' : '<span class="sz-plain">' + esc(size) + '</span>') +
           (n.value != null ? '<span class="val">= ' + esc(n.value) + '</span>' : '') +
           (n.reserved ? '<span class="badge badge--res">dự trữ</span>' : '') +
+          (n.optional ? optToggle(n) : '') +
         '</span>' +
+        '<span class="sz row-sz' + (n.present ? '' : ' muted') + '" title="' + attr(size) + '">' + esc(n.present ? szShort(n.bits) : 'tắt') + '</span>' +
         '<span class="row-meta">' + esc(meta) + '</span>' +
-        (n.optional ? optToggle(n) : '') +
       '</div>' +
       (open ? '<div class="node-body" role="group">' + n.children.map(function (c) { return renderField(c, level + 1); }).join('') + '</div>' : '') +
       '</div>';
@@ -658,7 +673,7 @@
         return '<button type="button" class="bc layer-' + h.layer + (c.collapsed ? ' is-collapsed' : '') + (c.cont ? ' is-cont' : '') +
           (n.reserved ? ' is-reserved' : '') + (c.span <= 2 ? ' is-tiny' : '') + selCls(n) + '" style="' + style + '" data-path="' + attr(n.path) +
           '" data-hl="' + attr(n.path) + '"' + (c.collapsed ? ' data-expand="1"' : '') + ' title="' + attr(tip) + '">' +
-          '<span class="bc-name">' + (c.collapsed ? '<span class="bc-grp" aria-hidden="true">⊞</span>' : '') + esc(label) +
+          '<span class="bc-name">' + (c.collapsed ? '<span class="bc-grp" aria-hidden="true">' + (icon('plus', { size: 11 }) || '+') + '</span>' : '') + esc(label) +
             (c.cont ? ' <span class="bc-cont">(tiếp)</span>' : '') + '</span>' +
           (val ? '<span class="bc-val">' + esc(val) + '</span>' : '') +
           '<span class="bc-bits">' + c.span + (c.cont || c.more ? '/' + n.bits : '') + '</span></button>';
@@ -668,9 +683,53 @@
     return '<div class="bm-wrap"><div class="bm" aria-label="Sơ đồ bit của ' + attr(h.name) + '">' +
       '<div class="bm-row bm-row--ruler"><span class="bm-off" aria-hidden="true">byte</span><div class="bm-grid bm-ruler" aria-hidden="true">' + ruler + '</div></div>' +
       body + '</div></div>' +
-      '<p class="bm-hint muted">Mỗi hàng 32 bit (4 byte).' + (hasCollapsed ? ' Ô <span class="bc-grp">⊞</span> là một nhóm đang thu gọn — bấm để bung.' : '') + '</p>';
+      '<p class="bm-hint muted">Mỗi hàng 32 bit (4 byte).' + (hasCollapsed ? ' Ô có dấu <span class="bc-grp">' + (icon('plus', { size: 11 }) || '+') + '</span> là một nhóm đang thu gọn — bấm để bung.' : '') + '</p>';
   }
   function selCls(n) { return app.state.selected === n.path ? ' is-sel' : ''; }
+
+  // ---------- cột phải: sơ đồ bit của header đang xem (chỉ hiện khi vùng nội dung ≥ 1100 px, CSS container query) ----------
+  /** Mọi header có dữ liệu, theo thứ tự trong frame. */
+  function allHeaders() {
+    var out = [];
+    (function walk(list) { list.forEach(function (n) { if (n.kind === 'sgroup') walk(n.children); else if (n.kind === 'header' && !n.missing) out.push(n); }); })(app.model.nodes);
+    return out;
+  }
+  /** Header cần vẽ: header chứa phần tử đang chọn → header đang bung đầu tiên → header được thêm đầu tiên → header đầu tiên. */
+  function bitsHeader() {
+    var hs = allHeaders(); if (!hs.length) return null;
+    var n = app.state.selected && app.model.index[app.state.selected];
+    if (n) {
+      if (n.kind === 'header' && !n.missing) return n;
+      if (n.headerPath && app.model.index[n.headerPath]) return app.model.index[n.headerPath];
+      var kids = n.kind === 'rrun' ? n.headers : n.kind === 'sgroup' ? n.children : [];
+      for (var i = 0; i < kids.length; i++) if (kids[i].kind === 'header' && !kids[i].missing) return kids[i];
+    }
+    var real = hs.filter(function (h) { return !h.wire; }); // preamble/SFD chỉ trên dây: không chọn mặc định
+    return real.filter(function (h) { return isOpen(h); })[0] || real.filter(function (h) { return h.added; })[0] || real[0] || hs[0];
+  }
+  function renderBits() {
+    var el = $('#ip-bits'); if (!el) return;
+    var h = bitsHeader();
+    app.bitsPath = h ? h.path : null;
+    if (!h) { el.innerHTML = ''; return; }
+    var hs = allHeaders();
+    var pick = hs.length > 1 ? '<label class="tools"><span class="toolbar-label">Header</span><select data-action="bits-hdr" aria-label="Chọn header để xem theo bit">' + hs.map(function (x) {
+      return '<option value="' + attr(x.path) + '"' + (x.path === h.path ? ' selected' : '') + '>' + esc((x.label ? x.label + ' · ' : '') + (x.short || x.name) + ' · ' + szShort(x.bits)) + '</option>';
+    }).join('') + '</select></label>' : '';
+    el.innerHTML = '<div class="panel-head"><h2>' + esc(h.short || h.name) + ' theo bit</h2><span class="hint">hàng 32 bit như hình trong RFC</span>' + pick + '</div>' +
+      (h.note ? '<p class="note">' + esc(h.note) + '</p>' : '') +
+      '<div class="bm-box">' + renderBitmap(h) + '</div>'; // biến thể đã ở ngay trên bản đồ frame: không lặp ở đây
+  }
+  /** Mục lục trong trang (thanh trái, dưới mục đang xem). */
+  function setToc() {
+    if (!window.FSToc) return;
+    window.FSToc.set([
+      { id: 'framemap', label: 'Bản đồ frame' },
+      app.current && app.current.detail ? { id: 'ip-explain', label: 'Giải thích stack' } : null,
+      { id: 'tree-card', label: 'Cấu trúc chi tiết' },
+      { id: 'ip-bits', label: 'Sơ đồ bit' }
+    ].filter(Boolean));
+  }
 
   // ---------- panel chi tiết ----------
   /** "Cách dùng" của trang IP: đăng ký vào nút ? trên thanh trên (FSHelp trong nav.js). */
@@ -679,10 +738,11 @@
     window.FSHelp.set('ip', 'Cách dùng trang IP/Ethernet', '<ol>' +
       '<li>Chọn một loại frame ở danh sách bên trái.</li>' +
       '<li>Bản đồ frame cho thấy mỗi header chiếm bao nhiêu byte; bấm một đoạn để xem chi tiết.</li>' +
-      '<li>Dùng <b>Cấp hiển thị</b> (trên cây Cấu trúc chi tiết) để xem tổng thể (thu gọn) hoặc chi tiết (bung).</li>' +
-      '<li>Bấm ▸ để bung, ▾ để thu gọn từng nhóm, header hoặc nhóm trường; bấm ô ⊞ trong sơ đồ bit để bung nhóm đó.</li>' +
+      '<li>Dùng nhóm nút cấp hiển thị (Thu · Header · Nhóm trường · Bung, trên cây Cấu trúc chi tiết) để xem tổng thể (thu gọn) hoặc chi tiết (bung).</li>' +
+      '<li>Bấm mũi tên › đầu dòng để bung / thu gọn từng nhóm, header hoặc nhóm trường; bấm ô có dấu + trong sơ đồ bit để bung nhóm đó.</li>' +
+      '<li>Màn rộng: sơ đồ bit của header đang chọn hiện ở cột phải, cạnh cây; chọn header khác ở ô chọn trên sơ đồ.</li>' +
       '<li>Chọn một dòng hoặc một ô để xem giải thích ở bảng chi tiết.</li>' +
-      '<li>Bàn phím: ↑/↓ di chuyển, ←/→ thu/bung, Enter chọn, Space thu/bung.</li></ol>');
+      '<li>Bàn phím: ↑/↓ di chuyển, ←/→ thu/bung, Enter chọn, Space thu/bung, Esc bỏ chọn.</li></ol>');
   }
 
   function renderDetail() {
@@ -846,6 +906,8 @@
       e.classList.add('is-sel');
       if (e.getAttribute('role') === 'treeitem') e.setAttribute('aria-selected', 'true');
     });
+    var bh = bitsHeader();
+    if ((bh ? bh.path : null) !== app.bitsPath) renderBits();
     renderDetail();
     if (opts.showDetail && window.matchMedia && window.matchMedia('(max-width: 1100px)').matches) {
       $('#detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -938,6 +1000,7 @@
   function bindEvents() {
     document.addEventListener('click', onClick);
     document.addEventListener('change', onChange);
+    document.addEventListener('keydown', onKey);
     document.addEventListener('mouseover', function (e) {
       if (!app.active) return;
       var t = e.target.closest && e.target.closest('[data-hl]');
@@ -993,6 +1056,15 @@
     var t = e.target;
     if (!app.active) return;
     if (t.matches && t.matches('[data-action="var"]')) setVar(t.getAttribute('data-hp'), t.getAttribute('data-id'), t.value);
+    if (t.matches && t.matches('[data-action="bits-hdr"]')) { select(t.value, { reveal: true }); var s = $('#ip-bits select'); if (s) s.focus(); }
+  }
+  /** Esc: bỏ chọn (khi không có hộp/ngăn kéo nào đang mở — nav.js lo việc đóng chúng). */
+  function onKey(e) {
+    if (e.key !== 'Escape' || !app.active || !app.model || !app.state.selected) return;
+    var b = document.body.classList, d = $('#help-dlg');
+    if (b.contains('nav-open') || b.contains('detail-open') || (d && d.open) || (e.target && e.target.id === 'search')) return;
+    if (window.AppNav && AppNav.quietDetail) AppNav.quietDetail(); // không tự mở ngăn kéo chi tiết vì bỏ chọn
+    app.state.selected = null; saveState(); render();
   }
 
   function onTreeKey(e) {

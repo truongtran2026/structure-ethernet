@@ -120,10 +120,11 @@
   }
 
   function tabsHtml(on) {
-    return '<nav class="sim-pick calc-tabs" aria-label="Công cụ tính">' +
+    // trùng thanh trái (mục Công cụ) → chỉ hiện khi thanh trái ẩn (.nav-dup)
+    return '<nav class="toolbar nav-dup calc-tabs" aria-label="Công cụ tính"><div class="seg">' +
       [['calc', '#calc', 'Máy tính tốc độ'], ['cm', '#calc/cm', 'Tính Cm / ánh xạ vào OTN']].map(function (t) {
-        return '<a class="var-chip' + (t[0] === on ? ' is-on" aria-current="page' : '') + '" href="' + t[1] + '">' + esc(t[2]) + '</a>';
-      }).join('') + '</nav>';
+        return '<a href="' + t[1] + '"' + (t[0] === on ? ' aria-current="page"' : '') + '>' + esc(t[2]) + '</a>';
+      }).join('') + '</div></nav>';
   }
 
   function presetOptions(cur) {
@@ -140,28 +141,34 @@
 
   function exampleBtn() {
     var x = example(), q = x && byId(x.id);
-    return q ? '<button type="button" class="btn-ghost" data-cmact="example">Bài mẫu (' + esc(q.client.name.replace(/\s*\(.*\)$/, '') + ' ' + pp(x.ppmC) + ' / ' + pp(x.ppmS)) + ')</button>' : '';
+    return q ? '<button type="button" class="btn" data-cmact="example" title="Nạp bài mẫu đã giảng">' + (root.FSIcon ? root.FSIcon('lightbulb') : '') + 'Bài mẫu (' + esc(q.client.name.replace(/\s*\(.*\)$/, '') + ' ' + pp(x.ppmC) + ' / ' + pp(x.ppmS)) + ')</button>' : '';
   }
   function formHtml(p) {
     var s = cs.st, bmp = p.method === 'BMP', sib = siblings(p);
-    return '<section class="card calc-card" aria-labelledby="cm-f-t"><div class="section-title"><h2 id="cm-f-t">Chọn kịch bản và độ lệch clock</h2></div>' +
+    return '<section class="card calc-card" id="cm-f" aria-labelledby="cm-f-t"><div class="section-title"><h2 id="cm-f-t">Chọn kịch bản và độ lệch clock</h2></div>' +
       '<div class="calc-form"><label><span>Kịch bản (client → server)</span><select data-cmin="id">' + presetOptions(p.id) + '</select></label>' +
       (sib.length > 1 ? '<label><span>Server / cách ánh xạ cho ' + esc(p.client.name) + '</span><select data-cmin="id">' + sib.map(function (q) {
         return '<option value="' + esc(q.id) + '"' + (q.id === p.id ? ' selected' : '') + '>' + esc(q.server.name + ' (' + q.method + ')') + '</option>';
       }).join('') + '</select></label>' : '') +
-      '<label><span>Lệch clock client (ppm, chuẩn ±' + esc(n(p.client.ppm)) + ')</span><input type="number" step="any" data-cmin="ppmC" value="' + s.ppmC + '"></label>' +
+      '<div class="cm-ppm"><label><span>Lệch clock client (ppm, chuẩn ±' + esc(n(p.client.ppm)) + ')</span><input type="number" step="any" data-cmin="ppmC" value="' + s.ppmC + '"></label>' +
       '<label' + (bmp ? ' title="BMP: đồng hồ server lấy từ client nên lệch đúng bằng client"' : '') + '><span>Lệch clock server ' + esc(p.server.oduName || p.server.name) + ' (ppm, chuẩn ±' + esc(n(p.server.ppm)) + ')</span>' +
-        '<input type="number" step="any" data-cmin="ppmS" value="' + (bmp ? s.ppmC : s.ppmS) + '"' + (bmp ? ' disabled' : '') + '></label>' +
-      exampleBtn() +
-      '<button type="button" class="btn-ghost" data-cmact="std">Biên chuẩn (client +' + esc(n(p.client.ppm)) + (bmp ? '' : ', server −' + esc(n(p.server.ppm))) + ')</button></div>' +
+        '<input type="number" step="any" data-cmin="ppmS" value="' + (bmp ? s.ppmC : s.ppmS) + '"' + (bmp ? ' disabled' : '') + '></label></div></div>' +
+      '<div class="cm-actions">' + exampleBtn() +
+      '<button type="button" class="btn" data-cmact="std" title="Đặt client và server ở dung sai chuẩn, lệch ngược chiều (trường hợp xấu nhất)">' + (root.FSIcon ? root.FSIcon('gauge') : '') + 'Biên chuẩn (client +' + esc(n(p.client.ppm)) + (bmp ? '' : ', server −' + esc(n(p.server.ppm))) + ')</button>' +
+      simLink(p) + '</div>' +
       (bmp ? '<p class="muted calc-small">BMP: server bám client — đồng hồ OPU được suy ra từ client nên lệch server luôn bằng lệch client (ô server bị khoá).</p>' : '') +
       '</section>';
+  }
+  /** Liên kết sang mô phỏng #sim cùng kịch bản (trước nằm ở bảng chi tiết; đưa vào trang để bảng chi tiết trống → trang dùng hết bề ngang). */
+  function simLink(p) {
+    var sc = simFor(p);
+    return sc ? '<a class="btn" href="#sim/' + esc(sc.id) + '" title="Xem bộ ánh xạ này chạy từng khung">' + (root.FSIcon ? root.FSIcon('monitor-play') : '') + 'Xem mô phỏng</a>' : '';
   }
 
   function kv(dt, dd) { return dd == null || dd === '' ? '' : '<dt>' + esc(dt) + '</dt><dd>' + dd + '</dd>'; }
   function infoHtml(p) {
     var c = p.client, t = p.transcode, sv = p.server, g = p.gmp, am = p.amp;
-    return '<section class="card calc-card" aria-labelledby="cm-i-t"><div class="section-title"><h2 id="cm-i-t">Thông tin kịch bản</h2></div>' +
+    return '<section class="card calc-card" id="cm-i" aria-labelledby="cm-i-t"><div class="section-title"><h2 id="cm-i-t">Thông tin kịch bản</h2></div>' +
       '<dl class="kv cm-kv">' +
       kv('Client', esc(c.name) + ' — danh định ' + esc(rate(c.lineKbps)) + (c.code ? ', mã đường dây ' + esc(c.code) : '') + (c.dataKbps ? ' (dữ liệu ' + esc(rate(c.dataKbps)) + ')' : '')) +
       kv('Chuyển mã', t ? esc(t.name) + (t.ratio ? ', tỉ lệ ' + esc(t.ratio[0] + '/' + t.ratio[1]) : '') + ' → ' + esc(rate(t.kbps)) : 'không (đưa nguyên tốc độ đường dây vào bộ ánh xạ)') +
@@ -243,7 +250,7 @@
           'AMP thiết kế cho tổng lệch ±65 ppm (client ±45, server ±20)' + (r.over65 ? '; <b>tổng đang nhập ' + esc(n(Math.abs(r.ppmC) + Math.abs(r.ppmS))) + ' ppm vượt 65</b>' : '') + '.',
         'giới hạn = (byte biên × (1 + s) / byte₀ − 1) × 10⁶, byte₀ = ' + n(r.N, 0)));
     }
-    return '<section class="card calc-card" aria-labelledby="cm-s-t"><div class="section-title"><h2 id="cm-s-t">Tính từng bước</h2></div>' +
+    return '<section class="card calc-card" id="cm-s" aria-labelledby="cm-s-t"><div class="section-title"><h2 id="cm-s-t">Tính từng bước</h2></div>' +
       '<ol class="plain cm-steps">' + h.join('') + '<li class="cm-step"><h3 class="calc-h3">7. Kết luận</h3>' + verdictHtml(p, r) + '</li></ol></section>';
   }
 
@@ -262,19 +269,23 @@
 
   function render() {
     var p = byId(cs.st.id), r = compute(p, cs.st);
-    var el = $('[data-cmout]');
-    if (el) el.innerHTML = infoHtml(p) + stepsHtml(p, r);
+    var el = $('[data-cmout]'), inf = $('[data-cminfo]');
+    if (inf) inf.innerHTML = infoHtml(p);
+    if (el) el.innerHTML = stepsHtml(p, r);
     save();
   }
   function build() {
     var p = byId(cs.st.id);
+    // ≥ 1100 px: [chọn kịch bản + thông tin | 7 bước tính]; hẹp: xếp dọc như cũ
     document.getElementById('view-calc').innerHTML =
       '<section class="stack-head"><div class="head-top"><span class="eyebrow">Công cụ · tính từ dữ liệu</span>' +
       '<h1 class="stack-title">Tính Cm / ánh xạ CBR vào OTN</h1>' +
-      '<p class="stack-summary">Chọn một client CBR và server OTN, nhập độ lệch clock: công cụ tính từng bước tốc độ thật, chu kỳ khung, số byte (từ) client mỗi khung, Cm và ô chèn (GMP) hoặc số lần bù JC (AMP), rồi kết luận khung có đủ chỗ và có trong dung sai chuẩn không.</p></div></section>' +
-      tabsHtml('cm') + formHtml(p) + '<div class="cm-out" data-cmout></div>';
+      '<p class="stack-summary">Chọn một client CBR và server OTN, nhập độ lệch clock: công cụ tính từng bước tốc độ thật, chu kỳ khung, số byte (từ) client mỗi khung, Cm và ô chèn (GMP) hoặc số lần bù JC (AMP), rồi kết luận khung có đủ chỗ và có trong dung sai chuẩn không.</p></div>' +
+      tabsHtml('cm') + '</section>' +
+      '<div class="page-grid cm-duo"><div class="cm-in">' + formHtml(p) + '<div data-cminfo></div></div><div class="cm-out" data-cmout></div></div>';
     render();
     detail(p);
+    if (root.FSToc) root.FSToc.set([{ id: 'cm-f', label: 'Kịch bản và độ lệch clock' }, { id: 'cm-i', label: 'Thông tin kịch bản' }, { id: 'cm-s', label: 'Tính từng bước' }]);
   }
   function simFor(p) {
     var M = root.TMAPS || [];
@@ -282,12 +293,8 @@
       return String(sc.method).toUpperCase() === p.method && sc.server === p.server.id && sc.client === p.client.id;
     })[0] || null;
   }
-  function detail(p) {
-    var sc = simFor(p);
-    document.getElementById('detail').innerHTML = '<div class="detail-card"><p class="muted detail-empty detail-hint">Đổi kịch bản hoặc ppm ở thân trang; số tính lại ngay.</p>' +
-      (sc ? '<p><a class="btn-ghost" href="#sim/' + esc(sc.id) + '">Xem mô phỏng ' + esc(sc.name || sc.id) + '</a></p>' : '') +
-      '</div>';
-  }
+  // bảng chi tiết để trống (liên kết mô phỏng đã ở khối nhập) → cột phải biến mất, hai cột trang rộng hơn
+  function detail() { document.getElementById('detail').innerHTML = ''; }
 
   function onInput(e) {
     if (!cs.active) return;

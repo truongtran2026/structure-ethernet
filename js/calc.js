@@ -411,6 +411,8 @@
   function sGet(k) { try { var v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
   function sSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* bỏ qua */ } }
   function TV() { return root.TransViz; }
+  /** Icon Lucide của vỏ (FSIcon); Node/test không có vỏ → ''. */
+  function ico(name, o) { return root.FSIcon ? root.FSIcon(name, o) : ''; }
   function MUX() { return root.TMUX || {}; }
   function n(x, d) { return TV() ? TV().fmtNum(x, d == null ? 2 : d) : String(x); }
   function rate(k) { return TV() ? TV().fmtRate(k) : n(k) + ' kbit/s'; }
@@ -469,25 +471,27 @@
     var hasT = Object.keys(M).length > 0 && !!L();
     var clients = hasT ? gfpClients(M) : [];
     var html =
-      '<section class="stack-head"><div class="head-top"><span class="eyebrow">Công cụ · tính từ dữ liệu</span>' +
+      '<section class="stack-head calc-head"><div class="head-top"><span class="eyebrow">Công cụ · tính từ dữ liệu</span>' +
       '<h1 class="stack-title">Máy tính tốc độ</h1>' +
-      '<p class="stack-summary calc-purpose">Máy tính này trả lời các câu hỏi khi thiết kế một kết nối: <b>đơn vị truyền dẫn nào chứa được dịch vụ</b> (tốc độ, chuỗi ghép, số nhánh tối đa), ' +
-      '<b>gói tin lớn bao nhiêu thì đi được</b> (giới hạn khung Ethernet theo chuẩn, MTU đường đi, phân mảnh, MSS nên đặt) và ' +
-      '<b>khai báo tốc độ thì thực nhận bao nhiêu</b> (container VCAT/ODU, policer, thông lượng TCP, bucket). ' +
-      'Mọi số lấy từ dữ liệu chuẩn của ứng dụng (TMUX, STACKS, ETH_LIMITS) và cùng quy tắc với phòng thí nghiệm ghép kênh; giá trị phi chuẩn (jumbo) được ghi rõ.</p></div></section>'
-    if (root.CmCalcView && root.TCM) html += root.CmCalcView.tabsHtml('calc');
+      '<p class="stack-summary calc-purpose">Trả lời ba câu hỏi khi thiết kế một kết nối: <b>đơn vị truyền dẫn nào chứa được dịch vụ</b>, ' +
+      '<b>gói tin lớn bao nhiêu thì đi được</b> và <b>khai báo tốc độ thì thực nhận bao nhiêu</b>.</p></div>' +
+      '<details class="stack-detail"><summary>Máy tính này tính gì, lấy số từ đâu</summary><p>Đơn vị truyền dẫn nào chứa được dịch vụ (tốc độ, chuỗi ghép, số nhánh tối đa); ' +
+      'gói tin lớn bao nhiêu thì đi được (giới hạn khung Ethernet theo chuẩn, MTU đường đi, phân mảnh, MSS nên đặt); ' +
+      'khai báo tốc độ thì thực nhận bao nhiêu (container VCAT/ODU, policer, thông lượng TCP, bucket). ' +
+      'Mọi số lấy từ dữ liệu chuẩn của ứng dụng (TMUX, STACKS, ETH_LIMITS) và cùng quy tắc với phòng thí nghiệm ghép kênh; giá trị phi chuẩn (jumbo) được ghi rõ.</p></details>' +
+      (root.CmCalcView && root.TCM ? root.CmCalcView.tabsHtml('calc') : '') + '</section>';
     if (hasT) {
       html +=
-        '<section class="card calc-card" aria-labelledby="c1-t"><div class="section-title"><h2 id="c1-t">1. Đơn vị: tốc độ &amp; chuỗi ghép lên khung đích</h2></div>' +
+        '<section class="card calc-card calc-split" id="c1" aria-labelledby="c1-t"><div class="section-title"><h2 id="c1-t">1. Đơn vị: tốc độ &amp; chuỗi ghép lên khung đích</h2></div>' +
         '<div class="calc-form"><label><span>Tìm</span><input type="search" data-cin="q" value="' + esc(s.q) + '" placeholder="vd E1, VC-12, ODU2…" autocomplete="off"></label>' +
         '<label><span>Đơn vị</span><select data-cin="unit">' + unitOptions(s.unit, null, s.q) + '</select></label></div>' +
         '<div data-cout="unit"></div></section>' +
-        '<section class="card calc-card" aria-labelledby="c2-t"><div class="section-title"><h2 id="c2-t">2. Khung/đơn vị chứa tối đa bao nhiêu nhánh</h2></div>' +
+        '<section class="card calc-card calc-split" id="c2" aria-labelledby="c2-t"><div class="section-title"><h2 id="c2-t">2. Khung/đơn vị chứa tối đa bao nhiêu nhánh</h2></div>' +
         '<div class="calc-form"><label><span>Chứa (đích)</span><select data-cin="root">' + unitOptions(s.root, function (id) { return M[id].accepts && M[id].accepts.length && !M[id].members; }) + '</select></label>' +
         '<label><span>Nhánh (client)</span><select data-cin="client"></select></label></div>' +
         '<div data-cout="fit"></div></section>';
       if (clients.length) {
-        html += '<section class="card calc-card" aria-labelledby="c3-t"><div class="section-title"><h2 id="c3-t">3. Ethernet qua GFP-F</h2></div>' +
+        html += '<section class="card calc-card calc-split" id="c3" aria-labelledby="c3-t"><div class="section-title"><h2 id="c3-t">3. Ethernet qua GFP-F</h2></div>' +
           '<div class="calc-form"><label><span>Khung Ethernet L (byte, ' + lim(EL(), 'frame', 'minFrame', 64) + '–' + Lmax() + ')</span><input type="number" min="' + lim(EL(), 'frame', 'minFrame', 64) + '" max="' + Lmax() + '" step="1" data-cin="L" value="' + s.L + '"></label>' +
           '<label><span>Tốc độ Ethernet</span><select data-cin="eth">' + clients.map(function (c) {
             return '<option value="' + esc(c.id) + '"' + (c.id === s.eth ? ' selected' : '') + '>' + esc(c.name) + ' — ' + esc(rate(c.kbps)) + '</option>';
@@ -500,7 +504,7 @@
     }
     var sec = hasT ? (clients.length ? 4 : 3) : 1;
     if (S.length && root.EthViz) {
-      html += '<section class="card calc-card" aria-labelledby="c4-t"><div class="section-title"><h2 id="c4-t">' + (sec++) + '. Stack IP: hiệu suất, MTU đường đi, phân mảnh, MSS</h2></div>' +
+      html += '<section class="card calc-card calc-split" id="c4" aria-labelledby="c4-t"><div class="section-title"><h2 id="c4-t">' + (sec++) + '. Stack IP: hiệu suất, MTU đường đi, phân mảnh, MSS</h2></div>' +
         '<div class="calc-form"><label><span>Stack</span><select data-cin="stack">' + S.map(function (st) {
           return '<option value="' + esc(st.id) + '"' + (st.id === s.stack ? ' selected' : '') + '>' + esc(st.name || st.id) + '</option>';
         }).join('') + '</select></label>' +
@@ -509,7 +513,7 @@
         '<label class="calc-chk"><input type="checkbox" data-cin="df"' + (s.df ? ' checked' : '') + '> IPv4 đặt DF = 1 (không cho phân mảnh)</label></div>' +
         '<div data-cout="stack"></div></section>';
     }
-    html += '<section class="card calc-card" aria-labelledby="c5-t"><div class="section-title"><h2 id="c5-t">' + (sec++) + '. Cổng khai báo tốc độ (vd cổng 1G khai báo 150M)</h2></div>' +
+    html += '<section class="card calc-card calc-split" id="c5" aria-labelledby="c5-t"><div class="section-title"><h2 id="c5-t">' + (sec++) + '. Cổng khai báo tốc độ (vd cổng 1G khai báo 150M)</h2></div>' +
       '<div class="calc-form">' +
       '<label><span>Công nghệ</span><select data-cin="rl.tech">' + [['eos', 'Ethernet qua SDH (GFP-F + VCAT)'], ['otn', 'Ethernet qua OTN (GFP-F vào ODU)'], ['policer', 'Mạng gói: policer / shaper']].map(function (o) {
         return '<option value="' + o[0] + '"' + (s.rl.tech === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
@@ -524,6 +528,8 @@
     cv.built = true;
     fillClients();
     update();
+    if (root.FSToc) root.FSToc.set([['c1', 'Đơn vị & chuỗi ghép'], ['c2', 'Số nhánh tối đa'], ['c3', 'Ethernet qua GFP-F'], ['c4', 'Stack IP, MTU, MSS'], ['c5', 'Cổng khai báo tốc độ']]
+      .filter(function (t) { return document.getElementById(t[0]); }).map(function (t) { return { id: t[0], label: t[1] }; }));
   }
 
   function fillClients() {
@@ -684,7 +690,7 @@
       html += '<div class="tbl-wrap"><table class="values lab-table calc-table"><thead><tr><th>Vật chứa GFP-F</th><th class="num">Dung lượng tải</th><th>Vừa?</th><th class="num">Lấp</th></tr></thead><tbody>' +
         tg.map(function (t) {
           return '<tr class="' + (t.fits ? '' : 'is-off') + '"><td><b>' + esc(t.name) + '</b> <span class="muted">' + esc((FAM[t.family] || t.family || '') + ' · ' + t.mapping) + '</span></td>' +
-            '<td class="num">' + esc(rate(t.capKbps)) + '</td><td>' + (t.fits ? '<span class="vcg-ok">✓ vừa</span>' : '<span class="vcg-bad">✗ không vừa</span>') + '</td>' +
+            '<td class="num">' + esc(rate(t.capKbps)) + '</td><td>' + (t.fits ? '<span class="vcg-ok">' + ico('check', { size: 14 }) + ' vừa</span>' : '<span class="vcg-bad">' + ico('x', { size: 14 }) + ' không vừa</span>') + '</td>' +
             '<td class="num barcell">' + (t.fits ? bar(t.fillPct) + ' ' : '') + esc(pct(t.fillPct)) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<p class="muted calc-small">Dung lượng tải = tốc độ vật chứa − overhead của phương án GFP trong dữ liệu (VCG: số thành viên × C-n).</p>';
@@ -810,10 +816,10 @@
       html += '<div class="tbl-wrap"><table class="values lab-table calc-table"><thead><tr><th>Container</th><th class="num">Dung lượng tải</th><th>Vừa?</th><th class="num">Lấp</th></tr></thead><tbody>' +
         r.candidates.map(function (c) {
           var okc = c.ok && c.capKbps >= r.needKbps - 1e-9;
-          var why = !c.ok && c.maxX ? 'X = ' + c.X + ' > ' + c.maxX + ' (giới hạn chuẩn)' : (okc ? '✓ vừa' : '✗ không vừa');
+          var why = !c.ok && c.maxX ? 'X = ' + c.X + ' > ' + c.maxX + ' (giới hạn chuẩn)' : (okc ? 'vừa' : 'không vừa');
           return '<tr class="' + (okc ? (c === r.pick ? 'is-pick' : '') : 'is-off') + '"><td><b>' + esc(c.name) + '</b>' + (c === r.pick ? ' <span class="chip">nhỏ nhất vừa</span>' : '') +
             (c.lower && okc ? '<div class="muted">' + esc(c.lower.name) + ' chỉ ' + esc(rate(c.lower.capKbps)) + ' — thiếu</div>' : '') + (c.mapping ? '<div class="muted">' + esc(c.mapping) + '</div>' : '') + '</td>' +
-            '<td class="num">' + esc(rate(c.capKbps)) + '</td><td>' + (okc ? '<span class="vcg-ok">' + esc(why) + '</span>' : '<span class="vcg-bad">' + esc(why) + '</span>') + '</td>' +
+            '<td class="num">' + esc(rate(c.capKbps)) + '</td><td>' + (okc ? '<span class="vcg-ok">' + ico('check', { size: 14 }) + ' ' + esc(why) + '</span>' : '<span class="vcg-bad">' + ico('x', { size: 14 }) + ' ' + esc(why) + '</span>') + '</td>' +
             '<td class="num barcell">' + (okc ? bar(c.fillPct) + ' ' : '') + esc(pct(c.fillPct)) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
         '<p class="muted calc-small">' + (rl.tech === 'eos' ? 'VC-n-Xv: X = ⌈tốc độ cần / dung lượng C-n⌉; dung lượng C-n lấy từ các VCG trong dữ liệu (TMUX), giới hạn X theo G.707 §11.2/§11.4.' :
@@ -892,8 +898,8 @@
     cv.active = true;
     cv.st = loadSt();
     build();
-    document.getElementById('detail').innerHTML =
-      '<div class="detail-card"><p class="muted">Cách tính từng con số: bấm nút “? Cách dùng” ở thanh trên.</p></div>';
+    // không có gì để chọn → để trống bảng chi tiết: cột phải biến mất, máy tính dùng hết bề ngang (công thức ở hộp Hướng dẫn)
+    document.getElementById('detail').innerHTML = '';
     if (window.FSHelp) FSHelp.set('calc', 'Cách đọc',
       '<p>Mọi số tính từ dữ liệu <code>TMUX</code> / <code>STACKS</code> bằng đúng logic của phòng thí nghiệm ghép kênh (số tối đa, chuỗi đóng gói, kế toán overhead).</p>' +
       '<dl class="kv"><dt>Tốc độ</dt><dd>byte/125 µs × 64 kbit/s (SDH) hoặc rateKbps (PDH, OTN, Ethernet)</dd>' +

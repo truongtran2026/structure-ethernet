@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Frame Structure — Cấu trúc khung</title>
   <meta name="color-scheme" content="light dark">
-  <link rel="stylesheet" href="css/style.css?v=20261227c">
+  <link rel="stylesheet" href="css/style.css?v=20261230a">
   <script>
     // Ghi nhận file script không nạp được / lỗi cú pháp để app hiện thông báo thay vì trắng trang.
     window.__ethvizLoad = { failed: [], errors: [], optional: [] };
@@ -25,17 +25,25 @@
 </head>
 <body>
   <header class="topbar">
-    <button type="button" id="menu-btn" class="icon-btn menu-btn" aria-controls="sidebar" aria-expanded="false" title="Danh mục khung">☰</button>
-    <a class="brand" href="#" aria-label="Trang đầu">
+    <button type="button" id="menu-btn" class="btn-icon menu-btn" data-icon="menu" aria-controls="sidebar" aria-expanded="false" aria-label="Danh mục" title="Danh mục">☰</button>
+    <a class="brand" href="#" aria-label="Frame Structure — trang đầu">
       <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <span class="brand-text"><span class="brand-name">Frame Structure<span class="brand-sub"> — Cấu trúc khung</span></span><small>IP/Ethernet · Truyền dẫn PDH/SDH/OTN · Đấu nối · từng bit, từng byte</small></span>
+      <span class="brand-text"><span class="brand-name">Frame Structure</span></span>
     </a>
-    <button type="button" id="help-btn" class="btn-ghost help-btn" aria-haspopup="dialog" aria-controls="help-dlg" aria-label="Cách dùng trang này" title="Cách dùng trang này" hidden><span aria-hidden="true">?</span><span class="help-txt"> Cách dùng</span></button>
-    <button type="button" id="detail-btn" class="btn-ghost detail-btn" aria-pressed="false" title="Mở/đóng bảng chi tiết (khi đang Mở rộng)" hidden>ⓘ Chi tiết</button>
-    <button type="button" id="full-btn" class="btn-ghost full-btn" aria-pressed="false" title="Ẩn thanh danh mục, mở rộng vùng nội dung hết chiều ngang (Shift+F)">⛶ Mở rộng</button>
-    <button type="button" id="theme-btn" class="btn-ghost theme-btn">◐ Tự động</button>
+    <nav id="crumb" class="crumb" aria-label="Vị trí hiện tại"></nav>
+    <label class="find" title="Tìm khung, header, field, chân… (Ctrl K)">
+      <span data-icon="search" aria-hidden="true" class="find-ico"></span>
+      <span class="sr-only">Tìm trong danh mục</span>
+      <input id="search" type="search" placeholder="Tìm: VLAN, STM-1, VC-12, SNCP, DB9…" autocomplete="off" aria-keyshortcuts="Control+K" aria-controls="nav">
+      <kbd aria-hidden="true">Ctrl K</kbd>
+    </label>
+    <span class="tb-sep" aria-hidden="true"></span>
+    <button type="button" id="help-btn" class="btn tb-btn help-btn" data-icon="circle-help" aria-haspopup="dialog" aria-controls="help-dlg" aria-keyshortcuts="?" title="Hướng dẫn trang này (phím ?)" hidden><span class="tb-txt">Hướng dẫn</span></button>
+    <button type="button" id="detail-btn" class="btn tb-btn detail-btn" data-icon="panel-right" aria-pressed="true" aria-controls="insp" aria-keyshortcuts="I" title="Hiện/ẩn bảng chi tiết (phím I)" hidden><span class="tb-txt">Chi tiết</span></button>
+    <button type="button" id="full-btn" class="btn tb-btn full-btn" aria-pressed="false" aria-keyshortcuts="Shift+F" title="Mở rộng: ẩn danh mục và bảng chi tiết, dùng hết chiều ngang (Shift+F)"><span class="tb-txt">Mở rộng</span></button>
+    <button type="button" id="theme-btn" class="btn-icon theme-btn" aria-label="Đổi giao diện sáng/tối">◐</button>
     <!-- Chỉ có ý nghĩa khi chạy trên Vercel (middleware.js); mở bằng file:// thì ẩn. -->
-    <a id="logout-btn" class="btn-ghost logout-btn" href="/logout" hidden>Đăng xuất</a>
+    <a id="logout-btn" class="btn tb-btn logout-btn" data-icon="log-out" href="/logout" title="Đăng xuất" hidden><span class="tb-txt">Đăng xuất</span></a>
     <script>if (location.protocol !== "file:") document.getElementById("logout-btn").hidden = false;</script>
   </header>
 
@@ -43,26 +51,25 @@
   <noscript><div class="boot">Ứng dụng cần bật JavaScript.</div></noscript>
 
   <div id="app" class="layout" hidden>
-    <aside id="sidebar" class="sidebar" aria-label="Danh mục khung">
-      <label class="search">
-        <span class="sr-only">Tìm loại khung</span>
-        <input id="search" type="search" placeholder="Tìm: VLAN, MPLS, STM-1, VC-12, SNCP, DB9…" autocomplete="off">
-      </label>
-      <nav id="nav" class="nav" aria-label="Cây danh mục"></nav>
+    <aside id="sidebar" class="sidebar" aria-label="Danh mục">
+      <nav id="rail" class="rail" aria-label="Khu chức năng"></nav>
+      <div id="nav-scroll" class="nav-scroll"><nav id="nav" class="nav" aria-label="Cây danh mục"></nav></div>
     </aside>
     <div id="scrim" class="scrim" aria-hidden="true"></div>
 
     <main id="main" class="main">
       <div id="alerts" class="alerts" aria-live="polite"></div>
-      <div id="view-ip" class="view">
+      <div id="view-ip" class="view page">
         <section id="stack-head" class="stack-head"></section>
-        <section id="framemap" class="card framemap" aria-label="Bản đồ frame"></section>
+        <section id="framemap" class="framemap" aria-label="Bản đồ frame"></section>
         <div id="ip-extra" class="ip-extra"></div>
-        <section class="card tree-card" aria-labelledby="tree-title">
-          <div class="section-title"><h2 id="tree-title">Cấu trúc chi tiết</h2></div>
-          <div id="tree-tools"></div>
-          <div id="tree" class="tree" role="tree" aria-labelledby="tree-title"></div>
-        </section>
+        <div class="page-grid ip-duo">
+          <section id="tree-card" class="tree-card" aria-labelledby="tree-title">
+            <div class="panel-head"><h2 id="tree-title">Cấu trúc chi tiết</h2><div id="tree-tools" class="tools"></div></div>
+            <div id="tree" class="tree tree--table" role="tree" aria-labelledby="tree-title"></div>
+          </section>
+          <section id="ip-bits" class="ip-bits" aria-label="Sơ đồ bit của header đang xem"></section>
+        </div>
       </div>
       <div id="view-t" class="view" hidden></div>
       <div id="view-lab" class="view" hidden></div>
@@ -74,13 +81,17 @@
       <div id="view-prot" class="view" hidden></div>
     </main>
 
-    <aside id="detail" class="detail" aria-label="Chi tiết" aria-live="polite"></aside>
+    <aside id="insp" class="insp" aria-label="Bảng chi tiết">
+      <div class="insp-head"><span class="insp-title">Chi tiết</span>
+        <button type="button" id="insp-close" class="btn-icon" data-icon="panel-right-close" aria-label="Ẩn bảng chi tiết (phím I)" title="Ẩn bảng chi tiết (phím I)">×</button></div>
+      <div id="detail" class="detail" aria-live="polite"></div>
+    </aside>
   </div>
 
-  <!-- Hộp "Cách dùng" chung: mỗi view đăng ký nội dung qua window.FSHelp (js/nav.js) -->
+  <!-- Hộp "Hướng dẫn" chung: mỗi view đăng ký nội dung qua window.FSHelp (js/nav.js) -->
   <dialog id="help-dlg" class="help-dlg" aria-labelledby="help-title" tabindex="-1">
     <div class="help-box">
-      <div class="help-head"><h2 id="help-title">Cách dùng</h2><button type="button" class="icon-btn help-close" aria-label="Đóng">×</button></div>
+      <div class="help-head"><h2 id="help-title">Hướng dẫn</h2><button type="button" class="btn-icon help-close" data-icon="x" aria-label="Đóng" title="Đóng (Esc)">×</button></div>
       <div id="help-body" class="help-body"></div>
     </div>
   </dialog>
@@ -110,16 +121,17 @@
   <script src="data/conn-video.js?v=20261028b" data-optional></script>
   <script src="js/model.js?v=20261017"></script>
   <script src="js/tmodel.js?v=20261015b"></script>
-  <script src="js/nav.js?v=20261227c"></script>
-  <script src="js/app.js?v=20261227b"></script>
-  <script src="js/transport-view.js?v=20261227b"></script>
-  <script src="js/mux-lab.js?v=20261227a"></script>
-  <script src="js/quiz.js?v=20261227a"></script>
-  <script src="js/calc.js?v=20261227c"></script>
-  <script src="js/cm-calc.js?v=20261227c"></script>
-  <script src="js/map-sim.js?v=20261228a"></script>
-  <script src="js/line-view.js?v=20261227a"></script>
-  <script src="js/conn-view.js?v=20261227b"></script>
-  <script src="js/prot-sim.js?v=20261227a"></script>
+  <script src="js/icons.js?v=20261230a"></script>
+  <script src="js/nav.js?v=20261230a"></script>
+  <script src="js/app.js?v=20261230a"></script>
+  <script src="js/transport-view.js?v=20261230a"></script>
+  <script src="js/mux-lab.js?v=20261230a"></script>
+  <script src="js/quiz.js?v=20261230a"></script>
+  <script src="js/calc.js?v=20261230a"></script>
+  <script src="js/cm-calc.js?v=20261230a"></script>
+  <script src="js/map-sim.js?v=20261230a"></script>
+  <script src="js/line-view.js?v=20261230a"></script>
+  <script src="js/conn-view.js?v=20261230a"></script>
+  <script src="js/prot-sim.js?v=20261230a"></script>
 </body>
 </html>

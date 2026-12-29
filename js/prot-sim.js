@@ -1985,6 +1985,11 @@
 
   function $(s, el) { return (el || document).querySelector(s); }
   function $$(s, el) { return Array.prototype.slice.call((el || document).querySelectorAll(s)); }
+  /** Icon Lucide (js/icons.js); không có FSIcon → chuỗi rỗng (chữ của nút vẫn đủ nghĩa). */
+  function ic(name, size, label) { return root.FSIcon ? root.FSIcon(name, { size: size || 16, label: label }) : ''; }
+  /** Nhãn nút có icon: icon + <span> chữ (đổi chữ bằng .pv-bl, giữ icon). */
+  function icl(name, text, size) { return ic(name, size) + '<span class="pv-bl">' + text + '</span>'; }
+  var OK_IC = function () { return ic('check', 12); }, BAD_IC = function () { return ic('x', 12); };
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -2127,8 +2132,8 @@
       headHtml(sc) + warn + '<div id="pv-modes-anchor"></div>' + modeRowHtml() +
       '<div id="pv-stepw"' + (pv.mode === 'step' ? '' : ' hidden') + '>' + smShellHtml() + '</div>' +
       '<div id="pv-free" class="pv-free"' + (pv.mode === 'free' ? '' : ' hidden') + '>' +
-      '<section class="card pv-dia pv-s-dia" aria-labelledby="pv-dia-t">' +
-        '<div class="section-title"><h2 id="pv-dia-t">Sơ đồ mạng</h2><span class="muted">bấm vào một sợi để cắt / gây ' + term('SD') + ' / sửa' + (ProtModel.isRing(sc.kind) ? '; bấm nút để làm hỏng nút' : '') + '; bấm một luồng ở dưới để làm nổi đường đi</span>' + zoomBtnHtml('free') + vzBarHtml('free') + '</div>' +
+      '<section class="card pv-dia pv-s-dia" id="pv-sec-dia" aria-labelledby="pv-dia-t">' +
+        '<div class="section-title"><h2 id="pv-dia-t">Sơ đồ mạng</h2><span class="muted">bấm vào một sợi để cắt / gây ' + term('SD') + ' / sửa' + (ProtModel.isRing(sc.kind) ? '; bấm nút để làm hỏng nút' : '') + '; bấm một luồng ở dưới để làm nổi đường đi</span></div>' +
         toolbarHtml() +
         monChipHtml(sc) + '<div class="pv-diag2"><div class="pv-diagl"><div class="pv-stage" id="pv-stage">' + svgHtml(sc) + '<div class="pv-menu" id="pv-menu" role="menu" hidden></div></div></div>' +
         '<aside class="pv-seqbox" aria-label="Nhật ký tuần tự"><div class="pv-seqh"><b>Nhật ký tuần tự</b> <span class="muted pv-small">bản tin X → Y · bấm để xem từng bước</span></div><ol class="pv-seq" id="pv-seq"></ol></aside></div>' +
@@ -2136,14 +2141,14 @@
         legendHtml(sc) + (sc.topology.note ? '<p class="pv-note pv-small">' + esc(sc.topology.note) + '</p>' : '') + quickHtml(sc) +
         slotNoteHtml(sc) +         '<div class="pv-svcs" id="pv-svcs" aria-live="polite"></div>' +
       '</section>' +
-      '<section class="card pv-s-steps" aria-labelledby="pv-steps-t"><div class="section-title"><h2 id="pv-steps-t">Diễn biến từng bước</h2><span class="muted">bước đang diễn ra được tô</span></div><ol class="pv-steps" id="pv-steps">' +
+      '<section class="card pv-s-steps" id="pv-sec-steps" aria-labelledby="pv-steps-t"><div class="section-title"><h2 id="pv-steps-t">Diễn biến từng bước</h2><span class="muted">bước đang diễn ra được tô</span></div><ol class="pv-steps" id="pv-steps">' +
         (sc.steps || []).map(function (s, i) { return '<li data-pstep="' + i + '">' + esc(s) + '</li>'; }).join('') + '</ol></section>' +
-      '<section class="card pv-s-aps" aria-labelledby="pv-aps-t"><div class="section-title"><h2 id="pv-aps-t">' + (sc.aps ? 'Byte ' + term('APS') + ' từng nút phát' : 'Không có byte APS') + '</h2><span class="muted">' + esc(sc.aps ? (sc.aps.channel || '') + (sc.aps.where ? ' · ' + sc.aps.where : '') : '') + '</span></div>' +
+      '<section class="card pv-s-aps" id="pv-sec-aps" aria-labelledby="pv-aps-t"><div class="section-title"><h2 id="pv-aps-t">' + (sc.aps ? 'Byte ' + term('APS') + ' từng nút phát' : 'Không có byte APS') + '</h2><span class="muted">' + esc(sc.aps ? (sc.aps.channel || '') + (sc.aps.where ? ' · ' + sc.aps.where : '') : '') + '</span></div>' +
         (sc.aps ? apsNoteHtml(sc) : '') + '<div class="pv-apsw"><div class="pv-aps" id="pv-aps"></div>' + (sc.aps ? '<div class="pv-codes pv-codes--free" id="pv-ctfree"><p class="muted pv-small">Bấm một nhóm bit ở thẻ byte để mở bảng mã: mọi giá trị của nhóm đó và nghĩa của chúng.</p></div>' : '') + '</div></section>' +
-      '<section class="card" aria-labelledby="pv-tl-t"><div class="section-title"><h2 id="pv-tl-t">Dòng thời gian</h2><span class="muted">mốc ms kể từ lỗi gần nhất · vạch đỏ = ' + (noCommit() ? esc(fnum(num((sc.timers || {}).switchMs, 50))) + ' ms chỉ để tham khảo (có extra traffic, không cam kết)' : 'giới hạn ' + esc(fnum(num((sc.timers || {}).switchMs, 50))) + ' ms sau phát hiện') + '</span></div>' +
+      '<section class="card" id="pv-sec-tl" aria-labelledby="pv-tl-t"><div class="section-title"><h2 id="pv-tl-t">Dòng thời gian</h2><span class="muted">mốc ms kể từ lỗi gần nhất · vạch đỏ = ' + (noCommit() ? esc(fnum(num((sc.timers || {}).switchMs, 50))) + ' ms chỉ để tham khảo (có extra traffic, không cam kết)' : 'giới hạn ' + esc(fnum(num((sc.timers || {}).switchMs, 50))) + ' ms sau phát hiện') + '</span></div>' +
         '<div class="pv-tl" id="pv-tl"></div><details class="pv-logbox" open><summary>Nhật ký sự kiện</summary><ol class="pv-log" id="pv-log"></ol></details></section>' +
-      ctlHtml(sc) + examplesHtml(sc) + reqTableHtml(sc) +
-      ((sc.pitfalls || []).length ? '<section class="card" aria-labelledby="pv-pit-t"><div class="section-title"><h2 id="pv-pit-t">Hiểu lầm hay gặp</h2></div><ul class="pv-pit">' +
+      ctlHtml(sc) + examplesHtml(sc) + reqTableHtml(sc) + introHtml(sc) +
+      ((sc.pitfalls || []).length ? '<section class="card" id="pv-sec-pit" aria-labelledby="pv-pit-t"><div class="section-title"><h2 id="pv-pit-t">Hiểu lầm hay gặp</h2></div><ul class="pv-pit">' +
         sc.pitfalls.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></section>' : '') + '</div>';
     renderDetail(sc);
     pv.svg = $('#pv-svg');
@@ -2152,19 +2157,28 @@
     setMode(pv.mode);
   }
 
+  /** Đầu trang: H1 + tóm tắt (tối đa 2 dòng, đủ chữ ở title và ở "Giới thiệu") + dải Lớp / Kiến trúc / Chuẩn. Chọn cơ chế nằm ở thanh trái. */
   function headHtml(sc) {
-    var T = TP(), list = schemes();
-    var chips = [sc.layer && 'Lớp ' + sc.layer, sc.arch && 'Kiến trúc ' + sc.arch, sc.standard].filter(Boolean)
-      .map(function (c) { return '<span class="chip">' + esc(c) + '</span>'; }).join(' ');
-    return '<section class="stack-head"><div class="head-top"><span class="eyebrow">Truyền dẫn · Chuyển mạch bảo vệ · ' + esc((sc.family || '').toUpperCase()) + '</span>' +
+    var stat = function (l, v) { return v ? '<div class="stat"><div class="stat-label">' + esc(l) + '</div><div class="stat-value pv-statv" title="' + esc(v) + '">' + esc(v) + '</div></div>' : ''; };
+    return '<section class="stack-head pv-head" id="pv-sec-head"><div><span class="eyebrow">Thực hành · Chuyển mạch bảo vệ · ' + esc(sc.family || '') + '</span>' +
       '<h1 class="stack-title">' + esc(sc.name || sc.id) + '</h1>' +
-      (sc.summary ? '<p class="stack-summary">' + esc(sc.summary) + '</p>' : '') +
-      '<div class="pv-chips">' + chips + '</div>' +
-      (T.intro ? '<details class="stack-detail"><summary>Vì sao cần chuyển mạch bảo vệ</summary><p>' + esc(T.intro) + '</p>' + (T.standard ? '<p class="muted">Nguồn: ' + esc(T.standard) + '</p>' : '') + '</details>' : '') +
-      '</div><nav class="seg-group pv-pick" aria-label="Chọn cơ chế">' + list.map(function (s) {
-        var on = s.id === pv.id;
-        return '<a class="seg-btn' + (on ? ' is-on' : '') + '" href="#prot/' + esc(s.id) + '"' + (on ? ' aria-current="page"' : '') + ' title="' + esc(s.name) + '">' + esc(s.short || s.name) + '</a>';
-      }).join('') + (T.compare ? '<a class="seg-btn" href="#prot/compare">So sánh</a>' : '') + '</nav></section>';
+      (sc.summary ? '<p class="stack-summary pv-sum" title="' + esc(sc.summary) + '">' + esc(sc.summary) + '</p>' : '') + '</div>' +
+      '<div class="stats pv-stats">' + stat('Lớp', sc.layer) + stat('Kiến trúc', sc.arch) + stat('Chuẩn', sc.standard) + '</div></section>';
+  }
+  /** Ô chọn cơ chế gọn: chỉ hiện khi thanh trái ẩn (Mở rộng, màn hẹp) – thay 7 tab trùng nav. */
+  function pickSelHtml(cur) {
+    var T = TP();
+    return '<label class="pv-pickl"><span class="sr-only">Cơ chế</span><select class="pv-sel pv-picksel" aria-label="Chọn cơ chế">' + schemes().map(function (s) {
+      return '<option value="' + esc(s.id) + '"' + (s.id === cur ? ' selected' : '') + '>' + esc(s.short || s.name) + '</option>';
+    }).join('') + (T && T.compare ? '<option value="compare"' + (cur === 'compare' ? ' selected' : '') + '>So sánh các cơ chế</option>' : '') + '</select></label>';
+  }
+  /** Phần đọc thêm cuối trang: tóm tắt đầy đủ + vì sao cần bảo vệ. */
+  function introHtml(sc) {
+    var T = TP() || {};
+    if (!T.intro && !(sc && sc.summary)) return '';
+    return '<section class="card pv-intro" id="pv-sec-intro" aria-labelledby="pv-intro-t"><div class="section-title"><h2 id="pv-intro-t">Giới thiệu</h2></div>' +
+      (sc && sc.summary ? '<p>' + esc(sc.summary) + '</p>' : '') +
+      (T.intro ? '<details class="stack-detail"' + (sc ? '' : ' open') + '><summary>Vì sao cần chuyển mạch bảo vệ</summary><p>' + esc(T.intro) + '</p>' + (T.standard ? '<p class="muted">Nguồn: ' + esc(T.standard) + '</p>' : '') + '</details>' : '') + '</section>';
   }
   function apsNoteHtml(sc) {
     var a = sc.aps, f = a.frame && root.TFRAMES && root.TFRAMES[a.frame] && root.AppNav && root.AppNav.has('#t/' + a.frame);
@@ -2176,10 +2190,10 @@
   function toolbarHtml() {
     return '<div class="pv-tools">' +
       '<div class="pv-clock" aria-live="off"><span class="pv-clock-t" id="pv-clock">0,000 ms</span><span class="pv-clock-s" id="pv-clock2"></span></div>' +
-      '<button type="button" class="btn-ghost pv-play" data-pact="play" id="pv-play">▶ Chạy</button>' +
-      '<button type="button" class="btn-ghost" data-pact="step" title="Xử lý sự kiện kế tiếp rồi dừng">⏭ Từng sự kiện</button>' +
-      '<button type="button" class="btn-ghost" data-pact="reset" title="Sửa hết lỗi, xoá lệnh, về trạng thái đầu">↺ Đặt lại</button>' +
-      '<button type="button" class="btn-ghost pv-tostep" data-pact="tostep" title="Diễn lại các thao tác vừa làm theo từng bước: sơ đồ tuần tự, byte giải nghĩa, lưu đồ">☰ Xem từng bước</button>' +
+      '<span class="pv-playg" role="group" aria-label="Điều khiển phát"><button type="button" class="btn btn--primary pv-play" data-pact="play" id="pv-play" aria-pressed="false" title="Chạy / dừng đồng hồ mô phỏng">' + icl('play', 'Chạy') + '</button>' +
+      '<button type="button" class="btn-ghost" data-pact="step" title="Xử lý sự kiện kế tiếp rồi dừng">' + icl('step-forward', 'Từng sự kiện') + '</button>' +
+      '<button type="button" class="btn-ghost" data-pact="reset" title="Sửa hết lỗi, xoá lệnh, về trạng thái đầu">' + icl('rotate-ccw', 'Đặt lại') + '</button></span>' +
+      '<button type="button" class="btn-ghost pv-tostep" data-pact="tostep" title="Diễn lại các thao tác vừa làm theo từng bước: sơ đồ tuần tự, byte giải nghĩa, lưu đồ">' + icl('list-ordered', 'Xem từng bước') + '</button>' +
       '<span class="toolbar-label">Nhịp</span><span class="seg-group pv-pace" role="group" aria-label="Cách phát">' +
         '<button type="button" class="seg-btn' + (pv.st.pace !== 'real' ? ' is-on' : '') + '" data-ppace="event" title="Mỗi sự kiện (phát hiện, gửi, nhận, bắc cầu, chuyển…) một nhịp ~1,3 s; đồng hồ vẫn ghi ms thật">Theo sự kiện</button>' +
         '<button type="button" class="seg-btn' + (pv.st.pace === 'real' ? ' is-on' : '') + '" data-ppace="real" title="Chạy theo tỉ lệ thời gian thật (chậm lại ×1 … ×10 000)">Tỉ lệ thời gian thật</button></span>' +
@@ -2189,7 +2203,7 @@
         return '<button type="button" class="seg-btn' + (s === pv.speed ? ' is-on' : '') + '" data-pspeed="' + s + '" aria-pressed="' + (s === pv.speed) + '" title="' +
           (s === 1 ? 'thời gian thật' : '1 ms mô phỏng = ' + fnum(s) + ' ms thật') + '">×' + fnum(s) + '</button>';
       }).join('') + '</span>' +
-      '<span class="pv-ff muted" id="pv-ff"></span></div>';
+      '<span class="pv-ff muted" id="pv-ff"></span><span class="pv-toolsr">' + vzBarHtml('free') + zoomBtnHtml('free') + '</span></div>';
   }
   function legendHtml(sc) {
     var roles = {};
@@ -2211,20 +2225,20 @@
     return '<div class="pv-quick"><span class="toolbar-label">Cắt nhanh</span>' + sc.topology.links.map(function (l) {
       var fs = l.fibers || [], hasW = fs.some(function (f) { return f.role === 'w'; }), hasP = fs.some(function (f) { return f.role === 'p'; });
       var nm = l.a + '–' + l.b + (pairN[[l.a, l.b].sort().join('|')] > 1 ? ' (' + l.id + ')' : '');
-      if (!(hasW && hasP)) return '<button type="button" class="var-chip" data-pq="cut" data-plink="' + esc(l.id) + '" title="Cắt mọi sợi của nhịp ' + esc(nm) + ' (cả hai chiều)">✂ ' + esc(nm) + '</button>';
+      if (!(hasW && hasP)) return '<button type="button" class="var-chip" data-pq="cut" data-plink="' + esc(l.id) + '" title="Cắt mọi sợi của nhịp ' + esc(nm) + ' (cả hai chiều)">' + ic('scissors', 13) + esc(nm) + '</button>';
       // W và P cùng một tuyến cáp: tách nút cắt sợi W (bảo vệ hoạt động) và cắt cả cáp
       var out = '', chs = [];
       fs.forEach(function (f) { if (f.role === 'w') { var k = f.ch == null ? '' : String(f.ch); if (chs.indexOf(k) < 0) chs.push(k); } });
       chs.forEach(function (k) {
         var ids = fs.filter(function (f) { return f.role === 'w' && String(f.ch == null ? '' : f.ch) === k; }).map(function (f) { return f.id; });
         var lab = ring ? 'W ' + nm : (chs.length > 1 ? 'W' + k : 'W');
-        out += '<button type="button" class="var-chip pv-qmain" data-pq="fibers" data-pfibs="' + esc(ids.join(',')) + '" title="' + esc('Cắt sợi làm việc ' + lab + ' (hai chiều), sợi bảo vệ còn nguyên → thấy ' + (ring ? 'span switch' : 'chuyển mạch sang P')) + '">✂ ' + esc(lab) + '</button>';
+        out += '<button type="button" class="var-chip pv-qmain" data-pq="fibers" data-pfibs="' + esc(ids.join(',')) + '" title="' + esc('Cắt sợi làm việc ' + lab + ' (hai chiều), sợi bảo vệ còn nguyên → thấy ' + (ring ? 'span switch' : 'chuyển mạch sang P')) + '">' + ic('scissors', 13) + esc(lab) + '</button>';
       });
-      out += '<button type="button" class="var-chip pv-qcable" data-pq="cut" data-plink="' + esc(l.id) + '" title="' + esc(ring ? 'Cắt cả cáp ' + nm + ': sợi W và P cùng đứt → span switch không dùng được, vòng chuyển sang ring switch.' : 'Cắt cả cáp: W và P đi chung một tuyến cáp nên cùng đứt → lưu lượng MẤT, bảo vệ vô ích. Bài học: W và P phải đi hai tuyến cáp khác nhau (tách tuyến).') + '">✂ cả cáp ' + esc(ring ? nm : '(W+P)') + '</button>';
+      out += '<button type="button" class="var-chip pv-qcable" data-pq="cut" data-plink="' + esc(l.id) + '" title="' + esc(ring ? 'Cắt cả cáp ' + nm + ': sợi W và P cùng đứt → span switch không dùng được, vòng chuyển sang ring switch.' : 'Cắt cả cáp: W và P đi chung một tuyến cáp nên cùng đứt → lưu lượng MẤT, bảo vệ vô ích. Bài học: W và P phải đi hai tuyến cáp khác nhau (tách tuyến).') + '">' + ic('scissors', 13) + 'cả cáp ' + esc(ring ? nm : '(W+P)') + '</button>';
       return out;
     }).join('') + (ring ? sc.topology.nodes.map(function (n) {
-      return '<button type="button" class="var-chip" data-pq="node" data-pnode="' + esc(n.id) + '" title="Làm hỏng / sửa nút">⚠ nút ' + esc(n.id) + '</button>';
-    }).join('') : '') + '<button type="button" class="var-chip" data-pact="repair-all">✔ Sửa hết</button></div>';
+      return '<button type="button" class="var-chip" data-pq="node" data-pnode="' + esc(n.id) + '" title="Làm hỏng / sửa nút">' + ic('server-off', 13) + 'nút ' + esc(n.id) + '</button>';
+    }).join('') : '') + '<button type="button" class="var-chip" data-pact="repair-all">' + ic('wrench', 13) + 'Sửa hết</button></div>';
   }
 
   // ---------- hình học sơ đồ (GD14g: ProtModel.netLayout — dải theo nhịp, làn theo sợi × luồng) ----------
@@ -2502,7 +2516,7 @@
     return '<div class="pv-monchip"><span class="pv-monlab">Giám sát:</span><span class="seg-group" role="group" aria-label="Kiểu giám sát">' + mon.types.map(function (t) {
       var on = t.id === pv.opts.monitoring;
       return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" data-popt="monitoring" data-pval="' + esc(t.id) + '" aria-pressed="' + on + '" title="' + esc((t.name || '') + ': ' + (t.sees || t.desc || '')) + '">' + esc(t.id) + '</button>';
-    }).join('') + '</span><button type="button" class="btn-ghost btn-sm pv-cmpbtn" data-pact="cmpmon">⇆ So sánh ' + esc(mon.types.map(function (t) { return t.id; }).join(' ↔ ')) + '</button>' +
+    }).join('') + '</span><button type="button" class="btn btn--sm pv-cmpbtn" data-pact="cmpmon" title="Hai bản mạng cạnh nhau, cùng lỗi, cùng đồng hồ">So sánh ' + esc(mon.types.map(function (t) { return t.id; }).join(' ↔ ')) + '</button>' +
       '<span class="muted pv-small pv-monsees">' + esc(monSees(pv.opts.monitoring)) + '</span></div>';
   }
   /** Nút vừa đổi trạng thái: viền sáng ~1,2 s. */
@@ -2665,7 +2679,7 @@
       var outTxt = downFor != null ? 'đang mất ' + msAuto(downFor) : last ? 'gián đoạn lần trước ' + msAuto(last.t1 - last.t0) : 'chưa gián đoạn';
       var detect = lastDetect(), afterDet = last && detect != null && last.t1 >= detect ? last.t1 - detect : null;
       var badge = afterDet != null && !x.extra && noCommit() ? '<span class="chip pv-nocm" title="' + esc(noCommit()) + '">' + msAuto(afterDet) + ' sau phát hiện · không có cam kết 50 ms</span>'
-        : afterDet != null && !x.extra ? (afterDet <= sw ? '<span class="pv-okb">✓ ' + msAuto(afterDet) + ' sau phát hiện ≤ ' + fnum(sw / 1000) + ' ms</span>' : '<span class="pv-badb">✗ ' + msAuto(afterDet) + ' sau phát hiện &gt; ' + fnum(sw / 1000) + ' ms</span>') : '';
+        : afterDet != null && !x.extra ? (afterDet <= sw ? '<span class="pv-okb">' + OK_IC() + msAuto(afterDet) + ' sau phát hiện ≤ ' + fnum(sw / 1000) + ' ms</span>' : '<span class="pv-badb">' + BAD_IC() + msAuto(afterDet) + ' sau phát hiện &gt; ' + fnum(sw / 1000) + ' ms</span>') : '';
       return '<div class="pv-svc ' + (x.up ? 'is-up' : 'is-down') + (x.extra ? ' is-extra' : '') + (pv.routeSel === x.id ? ' is-sel' : '') + '" data-psvc="' + esc(x.id) + '" role="button" tabindex="0" title="' + esc(ProtModel.svcDirs(x).map(function (d) { return d.from + '→' + d.to + ': ' + (ProtModel.pathChain(d.segs).text || '—') + ' (' + laneCh(d.lane) + ')'; }).join(' · ') + ' · Bấm để làm nổi luồng này và đánh số chặng') + '"><span class="pv-svc-n"><i class="pv-swatch pv-sv' + svcIdx(x.id) + '"></i>' + esc(x.s.label || x.id) + (x.extra ? ' <small>(extra)</small>' : '') + '</span>' +
         '<span class="pv-svc-s">' + esc(state) + '</span><span class="pv-svc-o">' + esc(outTxt) + '</span>' + badge + pathHtml(x) + '</div>';
     }).join('');
@@ -2809,7 +2823,7 @@
     });
     if (sim.t >= t0 && sim.t <= t0 + span) o.push('<line class="pv-tnow" x1="' + r1(X(sim.t)) + '" y1="' + (top - 6) + '" x2="' + r1(X(sim.t)) + '" y2="' + (H - 8) + '"/>');
     o.push('</svg>');
-    box.innerHTML = (noCommit() ? '<p class="pv-note pv-small">⚠ ' + esc(noCommit()) + '. Vạch ' + fnum(sw / 1000) + ' ms chỉ để tham khảo.</p>' : '') + '<div class="pv-tlwrap">' + o.join('') + '</div><div class="pv-tlkey">' +
+    box.innerHTML = (noCommit() ? '<p class="pv-note pv-small">' + ic('triangle-alert', 13) + ' ' + esc(noCommit()) + '. Vạch ' + fnum(sw / 1000) + ' ms chỉ để tham khảo.</p>' : '') + '<div class="pv-tlwrap">' + o.join('') + '</div><div class="pv-tlkey">' +
       [['f', 'lỗi'], ['d', 'phát hiện'], ['h', 'hold-off'], ['t', 'phát APS'], ['x', 'nhận APS'], ['b', 'bắc cầu / chuyển thẳng'], ['s', 'chuyển mạch'], ['o', 'lưu lượng chạy lại'], ['l', 'mất lưu lượng'], ['w', 'WTR']]
         .filter(function (k) { return k[0] !== 't' && k[0] !== 'x' || pv.sc.aps; })
         .map(function (k) { return '<span class="pv-tm pv-tm-' + k[0] + '"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5"/></svg>' + esc(k[1]) + '</span>'; }).join('') + '</div>';
@@ -2828,7 +2842,7 @@
   // ---------- bảng ưu tiên ----------
   function reqTableHtml(sc) {
     var rq = sc.requests || [], st = sc.status || [];
-    return '<section class="card" aria-labelledby="pv-rq-t"><div class="section-title"><h2 id="pv-rq-t">Bảng yêu cầu theo ưu tiên</h2><span class="muted">trên cao = ưu tiên cao; dòng tô = yêu cầu đang thắng trong mạng</span></div>' +
+    return '<section class="card" id="pv-sec-rq" aria-labelledby="pv-rq-t"><div class="section-title"><h2 id="pv-rq-t">Bảng yêu cầu theo ưu tiên</h2><span class="muted">trên cao = ưu tiên cao; dòng tô = yêu cầu đang thắng trong mạng</span></div>' +
       '<div class="tbl-wrap"><table class="values pv-rq"><thead><tr><th>#</th>' + (sc.aps ? '<th>Mã</th>' : '') + '<th>Viết tắt</th><th>Tên</th><th>Nguồn</th><th>Đang có tại</th></tr></thead><tbody>' +
       rq.map(function (r, i) {
         return '<tr data-preq="' + i + '"><td>' + (i + 1) + '</td>' + (sc.aps ? '<td class="mono">' + esc(r.code || '') + '</td>' : '') + '<td><b>' + esc(r.abbr) + '</b>' + (r.scope ? ' <span class="chip">' + esc(r.scope) + '</span>' : '') + '</td><td>' + esc(r.name || '') +
@@ -2918,7 +2932,7 @@
         return '<button type="button" class="seg-btn' + (x.v === cur ? ' is-on' : '') + '" data-popt="' + name + '" data-pval="' + esc(x.v) + '" aria-pressed="' + (x.v === cur) + '"' + (x.title ? ' title="' + esc(x.title) + '"' : '') + '>' + esc(x.l) + '</button>';
       }).join('') + '</span></div>';
     };
-    var html = '<section class="card pv-s-ctl" aria-labelledby="pv-ctl-t"><div class="section-title"><h2 id="pv-ctl-t">Điều khiển</h2><span class="muted">đổi chế độ sẽ đặt lại mô phỏng</span></div><div class="pv-ctl">';
+    var html = '<section class="card pv-s-ctl" id="pv-sec-ctl" aria-labelledby="pv-ctl-t"><div class="section-title"><h2 id="pv-ctl-t">Điều khiển</h2><span class="muted">đổi chế độ sẽ đặt lại mô phỏng</span></div><div class="pv-ctl">';
     if ((sc.direction || []).length) html += seg('direction', sc.direction.map(function (d) { return { v: d, l: d === 'bi' ? 'Hai chiều (bi)' : 'Một chiều (uni)', title: d === 'bi' ? 'Hai đầu cùng chuyển, phối hợp bằng APS' : 'Mỗi đầu thu tự chuyển' }; }), o.direction, 'Chiều');
     var ra = (sc.revertive && sc.revertive.allowed) || [];
     if (ra.length) html += seg('revertive', ra.map(function (r) { return { v: r, l: r === 'revertive' ? 'Quay về W (revertive)' : 'Giữ trên P (non-revertive)' }; }), o.revertive, 'Sau khi sửa');
@@ -2958,11 +2972,11 @@
   // ---------- ví dụ chuẩn ----------
   function examplesHtml(sc) {
     var exs = sc.examples || []; if (!exs.length) return '';
-    return '<section class="card" aria-labelledby="pv-ex-t"><div class="section-title"><h2 id="pv-ex-t">Ví dụ chuẩn</h2><span class="muted">bộ máy chạy trước và đối chiếu chuỗi byte mong đợi theo chuẩn</span></div><div class="pv-exs">' +
+    return '<section class="card" id="pv-sec-ex" aria-labelledby="pv-ex-t"><div class="section-title"><h2 id="pv-ex-t">Ví dụ chuẩn</h2><span class="muted">bộ máy chạy trước và đối chiếu chuỗi byte mong đợi theo chuẩn</span></div><div class="pv-exs">' +
       exs.map(function (ex) {
         var r = pv.exRes[ex.id] || { checks: [] }, all = r.checks.length && r.checks.every(function (c) { return c.ok; });
-        return '<article class="pv-ex"><div class="pv-ex-h"><h3>' + esc(ex.title || ex.id) + '</h3><span class="' + (r.error ? 'pv-badb' : all ? 'pv-okb' : 'pv-badb') + '">' + (r.error ? '✗ lỗi bộ máy' : all ? '✓ khớp ' + r.checks.length + '/' + r.checks.length : '✗ khớp ' + r.checks.filter(function (c) { return c.ok; }).length + '/' + r.checks.length) + '</span>' +
-          '<button type="button" class="btn-ghost btn-sm pv-exstep" data-pexstep="' + esc(ex.id) + '">☰ Xem từng bước</button><button type="button" class="btn-ghost btn-sm" data-pex="' + esc(ex.id) + '">▶ Chạy trên sơ đồ</button></div>' +
+        return '<article class="pv-ex"><div class="pv-ex-h"><h3>' + esc(ex.title || ex.id) + '</h3><span class="' + (r.error ? 'pv-badb' : all ? 'pv-okb' : 'pv-badb') + '">' + (r.error ? BAD_IC() + 'lỗi bộ máy' : all ? OK_IC() + 'khớp ' + r.checks.length + '/' + r.checks.length : BAD_IC() + 'khớp ' + r.checks.filter(function (c) { return c.ok; }).length + '/' + r.checks.length) + '</span>' +
+          '<button type="button" class="btn-ghost btn-sm pv-exstep" data-pexstep="' + esc(ex.id) + '">' + icl('list-ordered', 'Xem từng bước', 14) + '</button><button type="button" class="btn-ghost btn-sm" data-pex="' + esc(ex.id) + '">' + icl('play', 'Chạy trên sơ đồ', 14) + '</button></div>' +
           (ex.desc ? '<p class="pv-small">' + esc(ex.desc) + '</p>' : '') +
           '<p class="pv-small muted">Sự kiện: ' + (ex.events || []).map(function (e) { return fnum(num(e.atMs, 0)) + ' ms ' + evText(e); }).join('; ') + (ex.setup ? ' · cấu hình: ' + Object.keys(ex.setup).map(function (k) { return k + '=' + ex.setup[k]; }).join(', ') : '') + '</p>' +
           '<div class="tbl-wrap"><table class="values pv-ext"><thead><tr><th></th><th>Nút</th><th>Hướng</th><th>Mong đợi</th><th>Bộ máy</th></tr></thead><tbody>' +
@@ -2970,7 +2984,7 @@
             var e = c.e, g = c.got || {};
             var want = e.bytes ? Object.keys(e.bytes).map(function (b) { return b + ' ' + e.bytes[b]; }).join(' · ') : '';
             var got = g.bytes && e.bytes ? Object.keys(e.bytes).map(function (b) { return b + ' ' + (g.bytes[b] || '—'); }).join(' · ') : '';
-            return '<tr class="' + (c.ok ? 'is-ok' : 'is-bad') + '"><td>' + (c.ok ? '✓' : '✗') + '</td><td>' + esc(e.node) + '</td><td>' + esc([e.path === 'long' ? 'đường dài' : e.path === 'short' ? 'đường ngắn' : '', e.to != null ? '→ ID ' + e.to : ''].filter(Boolean).join(' ')) + '</td>' +
+            return '<tr class="' + (c.ok ? 'is-ok' : 'is-bad') + '"><td>' + (c.ok ? ic('check', 14, 'khớp') : ic('x', 14, 'không khớp')) + '</td><td>' + esc(e.node) + '</td><td>' + esc([e.path === 'long' ? 'đường dài' : e.path === 'short' ? 'đường ngắn' : '', e.to != null ? '→ ID ' + e.to : ''].filter(Boolean).join(' ')) + '</td>' +
               '<td><span class="mono">' + esc(want) + '</span>' + (e.state ? ' <span class="chip">' + esc(STATE_VI[e.state] || e.state) + '</span>' : '') + (e.note ? '<div class="muted pv-small">' + esc(e.note) + '</div>' : '') + '</td>' +
               '<td><span class="mono">' + esc(got) + '</span>' + (g.state ? ' <span class="chip">' + esc(STATE_VI[g.state] || g.state) + '</span>' : '') + (g.t != null ? ' <span class="muted pv-small">t = ' + esc(ms(g.t)) + ' ms</span>' : '') + (c.why ? '<div class="pv-small pv-why">' + esc(c.why) + '</div>' : '') + '</td></tr>';
           }).join('') + '</tbody></table></div>' +
@@ -3101,33 +3115,35 @@
   function smSetAuto(on) {
     if (pv.smTimer) { clearInterval(pv.smTimer); pv.smTimer = 0; }
     if (on) pv.smTimer = setInterval(function () { if (!pv.active || pv.mode !== 'step' || !smGo(1)) smSetAuto(false); }, 1800);
-    var b = $('[data-psm="auto"]'); if (b) { b.textContent = on ? '⏸ Dừng' : '⏵ Tự chạy'; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
+    var b = $('[data-psm="auto"]'); if (b) { b.innerHTML = on ? icl('pause', 'Dừng') : icl('play', 'Tự chạy'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
   }
 
   // ---------- khung chế độ ----------
   function modeTabsHtml() {
     var m = pv.mode;
     return '<div class="seg-group pv-modes" role="tablist" aria-label="Cách xem">' +
-      '<button type="button" role="tab" class="seg-btn' + (m === 'step' ? ' is-on' : '') + '" aria-selected="' + (m === 'step') + '" data-pmode="step">Từng bước (lưu đồ + byte giải nghĩa)</button>' +
-      '<button type="button" role="tab" class="seg-btn' + (m === 'free' ? ' is-on' : '') + '" aria-selected="' + (m === 'free') + '" data-pmode="free">Mô phỏng tự do (cắt sợi, lệnh)</button></div>';
+      '<button type="button" role="tab" class="seg-btn' + (m === 'step' ? ' is-on' : '') + '" aria-selected="' + (m === 'step') + '" data-pmode="step" title="Sơ đồ tuần tự, byte giải nghĩa tại chỗ, lưu đồ quyết định">' + icl('list-ordered', 'Từng bước') + '</button>' +
+      '<button type="button" role="tab" class="seg-btn' + (m === 'free' ? ' is-on' : '') + '" aria-selected="' + (m === 'free') + '" data-pmode="free" title="Tự cắt sợi, gây lỗi, ra lệnh ngoài trên sơ đồ mạng">' + icl('sliders-horizontal', 'Mô phỏng tự do') + '</button></div>';
   }
+  /** Một thanh đầu trang: chế độ xem · (chọn cơ chế khi thanh trái ẩn) · Thuật ngữ. */
   function modeRowHtml() {
-    return '<div class="pv-moderow">' + modeTabsHtml() + wideBtnsHtml() + '</div><div class="pv-abdlg" id="pv-abdlg" role="dialog" aria-label="Cách đọc viết tắt" hidden></div>';
+    return '<div class="toolbar pv-moderow" id="pv-modes">' + modeTabsHtml() + pickSelHtml(pv.id) + wideBtnsHtml() + '</div>' + abDlgShell();
   }
+  function abDlgShell() { return '<div class="pv-abdlg" id="pv-abdlg" role="dialog" aria-label="Thuật ngữ và cách đọc viết tắt" hidden></div>'; }
   function smShellHtml() {
     var cur = (pv.st.smSrc || {})[pv.sc.id] || ((pv.sc.examples || [])[0] || {}).id || 'mine';
     return '<section class="card pv-sw" id="pv-sw" aria-label="Xem từng bước">' +
-      '<div class="pv-smbar"><label class="toolbar-label" for="pv-smsrc">Kịch bản</label><select id="pv-smsrc" class="pv-sel">' +
+      '<div class="toolbar pv-smbar"><label class="toolbar-label" for="pv-smsrc">Kịch bản</label><select id="pv-smsrc" class="pv-sel">' +
       smSources().map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === cur ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select>' +
-      '<span class="pv-smnav"><button type="button" class="btn-ghost" data-psm="prev" aria-label="Bước trước" title="Bước trước (phím ←)">◀</button>' +
+      '<span class="pv-smnav pv-playg" role="group" aria-label="Chuyển bước"><button type="button" class="btn-icon" data-psm="prev" aria-label="Bước trước" title="Bước trước (phím ←)">' + ic('chevron-left') + '</button>' +
       '<span class="pv-smpos" id="pv-smpos" aria-live="polite"></span>' +
-      '<button type="button" class="btn-ghost" data-psm="next" aria-label="Bước sau" title="Bước sau (phím →)">▶</button>' +
-      '<button type="button" class="btn-ghost" data-psm="auto" aria-pressed="false">⏵ Tự chạy</button></span>' +
-      '<span class="muted pv-small">phím ← →</span></div>' +
-      '<div class="pv-smline"><label class="pv-smchk"><input type="checkbox" id="pv-small"' + (pv.st.smAll ? ' checked' : '') + '> hiện cả bước chỉ chuyển tiếp</label><p class="pv-smdesc" id="pv-smdesc"></p></div>' +
+      '<button type="button" class="btn-icon" data-psm="next" aria-label="Bước sau" title="Bước sau (phím →)">' + ic('chevron-right') + '</button>' +
+      '<button type="button" class="btn" data-psm="auto" aria-pressed="false" title="Tự chuyển bước mỗi 1,8 s">' + icl('play', 'Tự chạy') + '</button></span>' +
+      '<label class="pv-smchk" title="Vòng: hiện cả các bước nút chỉ chuyển tiếp byte (pass-through)"><input type="checkbox" id="pv-small"' + (pv.st.smAll ? ' checked' : '') + '> cả bước chỉ chuyển tiếp</label></div>' +
+      '<div class="pv-smline"><p class="pv-smdesc" id="pv-smdesc"></p></div>' +
       '<div class="pv-swg">' +
         '<div class="pv-swt"><div class="pv-mini" id="pv-mini"></div><div class="pv-scard" id="pv-scard" aria-live="polite"></div>' +
-          '<div class="pv-codes" id="pv-codes"><button type="button" class="pv-ctog" data-pctog aria-expanded="true">Bảng mã ▾</button><div id="pv-codesb"></div></div></div>' +
+          '<div class="pv-codes" id="pv-codes"><button type="button" class="pv-ctog" data-pctog aria-expanded="true" title="Thu / bung bảng mã"><span class="pv-bl">Bảng mã</span>' + ic('chevron-down', 14) + '</button><div id="pv-codesb"></div></div></div>' +
         '<div class="pv-swd"><div class="pv-lad" id="pv-ladsc" tabindex="0" aria-label="Sơ đồ tuần tự: mỗi dòng một bước, bấm để chọn"><div id="pv-lad"></div></div>' +
           '<div class="pv-flow" id="pv-flow"></div></div>' +
       '</div></section>' + smAfterHtml();
@@ -3135,10 +3151,10 @@
   /** Dưới khung Từng bước: tóm tắt cơ chế + hiểu lầm hay gặp (đọc thêm, không cần để hiểu một bước). */
   function smAfterHtml() {
     var sc = pv.sc;
-    return ((sc.steps || []).length ? '<section class="card"><div class="section-title"><h2>Cơ chế tóm tắt</h2><span class="muted">chuỗi việc khi có lỗi</span></div><ol class="pv-steps">' +
+    return ((sc.steps || []).length ? '<section class="card" id="pv-sec-sum"><div class="section-title"><h2>Cơ chế tóm tắt</h2><span class="muted">chuỗi việc khi có lỗi</span></div><ol class="pv-steps">' +
         sc.steps.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ol></section>' : '') +
-      ((sc.pitfalls || []).length ? '<section class="card"><div class="section-title"><h2>Hiểu lầm hay gặp</h2></div><ul class="pv-pit">' +
-        sc.pitfalls.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></section>' : '');
+      ((sc.pitfalls || []).length ? '<section class="card" id="pv-sec-pit2"><div class="section-title"><h2>Hiểu lầm hay gặp</h2></div><ul class="pv-pit">' +
+        sc.pitfalls.map(function (p) { return '<li>' + esc(p) + '</li>'; }).join('') + '</ul></section>' : '') + introHtml(sc).replace('id="pv-sec-intro"', 'id="pv-sec-intro2"');
   }
   function setMode(m) {
     pv.mode = m === 'free' ? 'free' : 'step'; pv.st.mode = pv.mode; save();
@@ -3147,6 +3163,7 @@
     applyWide();
     if (pv.mode === 'step') { if (!$('#pv-sw')) { w.innerHTML = smShellHtml(); } smLoad(($('#pv-smsrc') || {}).value); smRender(); }
     else { smSetAuto(false); refresh(true); fitFree(); }
+    tocSet();
   }
   function openStepFor(src) {
     if (src === 'mine') pv.mineOpts = null;
@@ -3238,7 +3255,7 @@
     var p = $('#pv-smpos');
     if (p) p.textContent = sm.steps.length ? (pos >= 0 ? 'Bước ' + (pos + 1) : 'Bước chuyển tiếp sau bước ' + (nav.filter(function (q) { return q < sm.k; }).length)) + '/' + nav.length + (sm.all ? '' : ' (bỏ qua ' + (sm.steps.length - nav.length) + ' bước chuyển tiếp)') : 'Chưa có bước';
     var d = $('#pv-smdesc');
-    if (d) d.innerHTML = sm.ex ? esc(sm.ex.desc || sm.ex.title || '') + (sm.checks.length ? ' <span class="' + (sm.checks.every(function (c) { return c.ok; }) ? 'pv-okb' : 'pv-badb') + '">' + (sm.checks.every(function (c) { return c.ok; }) ? '✓ bộ máy khớp chuẩn ' + sm.checks.length + '/' + sm.checks.length + ' dòng' : '✗ khớp ' + sm.checks.filter(function (c) { return c.ok; }).length + '/' + sm.checks.length) + '</span>' : '') + (sm.ex.source ? ' <span class="muted">· ' + esc(sm.ex.source) + '</span>' : '')
+    if (d) d.innerHTML = sm.ex ? esc(sm.ex.desc || sm.ex.title || '') + (sm.checks.length ? ' <span class="' + (sm.checks.every(function (c) { return c.ok; }) ? 'pv-okb' : 'pv-badb') + '">' + (sm.checks.every(function (c) { return c.ok; }) ? OK_IC() + 'bộ máy khớp chuẩn ' + sm.checks.length + '/' + sm.checks.length + ' dòng' : BAD_IC() + 'khớp ' + sm.checks.filter(function (c) { return c.ok; }).length + '/' + sm.checks.length) + '</span>' : '') + (sm.ex.source ? ' <span class="muted">· ' + esc(sm.ex.source) + '</span>' : '')
       : (sm.sim ? 'Diễn lại các thao tác bạn đã làm ở Mô phỏng tự do (chạy tới khi mạng ổn định).' : '');
     $$('[data-psm="prev"]').forEach(function (b) { b.disabled = pos <= 0; });
     $$('[data-psm="next"]').forEach(function (b) { b.disabled = pos < 0 || pos >= nav.length - 1; });
@@ -3485,7 +3502,7 @@
       (s.type === 'noop' ? '<span class="pv-stc is-noop">không làm gì</span>' : '') +
       (s.type === 'eval' && s.st ? '<span class="pv-stc is-' + esc(s.st) + '">' + esc(s.st0 && s.st0 !== s.st ? (STATE_VI[s.st0] || s.st0) + ' → ' : '') + esc(STATE_VI[s.st] || s.st) + '</span>' : '') + '</div>';
     var say = (sm.say[sm.k] || []).filter(function (x) { return x.e.say || x.e.note; }).map(function (x) {
-      return '<p class="pv-say">' + esc(x.e.say || x.e.note) + ' <span class="pv-okb" title="Dòng ' + (x.i + 1) + ' của ví dụ chuẩn">✓ chuẩn #' + (x.i + 1) + '</span></p>';
+      return '<p class="pv-say">' + esc(x.e.say || x.e.note) + ' <span class="pv-okb" title="Dòng ' + (x.i + 1) + ' của ví dụ chuẩn">' + OK_IC() + 'chuẩn #' + (x.i + 1) + '</span></p>';
     }).join('');
     var seeItems = s.see.map(function (m) { return '<li>' + esc(seeText(sim, m, ring)) + '</li>'; }).join('');
     if (s.part && s.part.k > 1) seeItems = '<li class="muted">Cùng lần tính với bước trước (nút phát byte về hai phía).</li>' + seeItems;
@@ -3500,7 +3517,7 @@
         var fate = rxFate(sim, x);
         act.push('<li class="pv-txli"><div class="pv-tx-h">' + (fw ? '<span class="pv-fwd">↪ <b>' + esc(x.from) + '</b> chuyển tiếp nguyên ' + esc(bn) + ' nhận từ ' + esc(fwdFrom(sim, x)) + ' sang <b>' + esc(x.to) + '</b> (không đọc, không sửa). Byte này do <b>' + esc(fw.writer) + '</b> viết cho <b>' + esc(fw.dest) + '</b>.</span>' : 'Phát ' + esc(bn) + ' <b>' + esc(x.from) + ' → ' + esc(x.to) + '</b>') +
           (ring ? ' <span class="muted">· ' + (x.val.path === 'long' ? 'đường dài' : 'đường ngắn') + '</span>' : '') +
-          (x.tAcc == null ? ' <span class="pv-badb">✕ không tới được (sợi đứt)</span>' : ' <span class="muted">· tới sau ' + esc(fnum((x.tAcc - x.t) / 1000, 3)) + ' ms</span>') + '</div>' + bytesHtml(sim, x, ring) +
+          (x.tAcc == null ? ' <span class="pv-badb">' + BAD_IC() + 'không tới được (sợi đứt)</span>' : ' <span class="muted">· tới sau ' + esc(fnum((x.tAcc - x.t) / 1000, 3)) + ' ms</span>') + '</div>' + bytesHtml(sim, x, ring) +
           (fate ? '<div class="pv-fate">' + esc(fate) + '</div>' : '') + '</li>');
       });
       if (!act.length) act.push('<li class="muted">' + (pv.sc.aps ? 'Không đổi byte phát.' : 'Không đổi gì.') + '</li>');
@@ -3687,7 +3704,7 @@
       return '<span class="pv-msvc ' + (v.up ? 'is-up' : 'is-down') + (pv.miniSel === v.id ? ' is-sel' : '') + '" data-pmsvc="' + esc(v.id) + '" role="button" tabindex="0" title="' + esc(tip + ' · Bấm để làm nổi luồng này') + '"><i class="pv-swatch pv-sv' + svcIdx(v.id) + '"></i><b>' + esc(svcShort(v)) + '</b>: ' + esc(head) + '</span>';
     }).join('');
     var peM = stepPreempt(s);
-    return '<div class="pv-flh"><b>Mạng ở bước này</b> <span class="muted pv-small">· mỗi chiều một đường; màu = luồng; liền = W, viền đôi = P, chữ U = quay đầu</span>' + (sm.src ? zoomBtnHtml('step') + vzBarHtml('mini') : '') + '</div>' +
+    return '<div class="pv-flh pv-minih"><span class="pv-minit"><b>Mạng ở bước này</b> <span class="muted pv-small">· mỗi chiều một đường; màu = luồng; liền = W, viền đôi = P, chữ U = quay đầu</span></span>' + (sm.src ? '<span class="pv-minitools">' + vzBarHtml('mini') + zoomBtnHtml('step') + '</span>' : '') + '</div>' +
       (peM ? '<div class="pv-mpre is-flash"><span class="pv-preb">⚔ chiếm quyền</span> ' + esc(peM.text.replace(/^Chiếm quyền:\s*/, '')) + '</div>' : '') + o.join('') + (sm.src ? slotNoteHtml(pv.sc) : '') + '<div class="pv-msvcs">' + svc + '</div>';
   }
 
@@ -3711,7 +3728,7 @@
     var ctl = '<div class="pv-cmpctl"><label class="toolbar-label">Lỗi <select class="pv-sel" data-pcmp="trig">' + (sc.triggers || []).map(function (t) { return '<option value="' + esc(t.id) + '"' + (t.id === c.trig ? ' selected' : '') + '>' + esc(t.id + ' – ' + (t.label || '')) + '</option>'; }).join('') + '</select></label>' +
       '<label class="toolbar-label">trên sợi <select class="pv-sel" data-pcmp="fiber">' + fibs.map(function (id) { var F = pv.sim.topo.fib[id]; return '<option value="' + esc(id) + '"' + (id === c.fiber ? ' selected' : '') + '>' + esc(id + ' (' + fiberDesc(F.f, F.link) + ')') + '</option>'; }).join('') + '</select></label>' +
       (svcs.length > 1 ? '<label class="toolbar-label">luồng <select class="pv-sel" data-pcmp="svc">' + svcs.map(function (v) { return '<option value="' + esc(v.id) + '"' + (v.id === c.svc ? ' selected' : '') + '>' + esc(v.id) + '</option>'; }).join('') + '<option value=""' + (!c.svc ? ' selected' : '') + '>mọi luồng</option></select></label>' : '') +
-      '<button type="button" class="btn-ghost btn-sm" data-pact="cmprun">▶ Gây lỗi trên ' + types.length + ' bản</button><button type="button" class="btn-ghost btn-sm" data-pact="cmpmon">✕ Đóng</button></div>';
+      '<button type="button" class="btn btn--sm btn--primary" data-pact="cmprun">' + icl('play', 'Gây lỗi trên ' + types.length + ' bản', 14) + '</button><button type="button" class="btn btn--sm" data-pact="cmpmon">' + icl('x', 'Đóng', 14) + '</button></div>';
     var ev = cmpEvent(c), panes = types.map(function (t) {
       var o = {}; for (var k in pv.opts) o[k] = pv.opts[k]; o.monitoring = t.id;
       var sim = ProtModel.create(sc, o), res = '';
@@ -3812,7 +3829,7 @@
     vzApply('mini');
   }
   function zoomBtnHtml(where) {
-    return '<button type="button" class="btn-ghost btn-sm pv-zbtn" data-pzoom="' + where + '" title="Mở sơ đồ ra màn riêng: to hơn, chạy demo theo từng sự kiện, bật/tắt từng luồng (Esc để đóng)">⛶ Phóng to sơ đồ</button>';
+    return '<button type="button" class="btn-ghost btn-sm pv-zbtn" data-pzoom="' + where + '" title="Mở sơ đồ ra màn riêng: to hơn, chạy demo theo từng sự kiện, bật/tắt từng luồng (Esc để đóng)">' + icl('zoom-in', 'Phóng to sơ đồ', 15) + '</button>';
   }
   /** Nhật ký: một dòng "X → Y · mã · nghĩa" hoặc "X <việc>". */
   function seqText(sim, m, ring) {
@@ -3876,25 +3893,24 @@
     box.innerHTML = '<div class="pv-zbar">' +
         '<b class="pv-ztitle">' + esc(sc.short || sc.name || sc.id) + '</b>' +
         '<label class="toolbar-label pv-zsrcl">Kịch bản <select class="pv-sel" id="pv-zsrc">' + srcs.map(function (s) { return '<option value="' + esc(s.id) + '"' + (s.id === z.src ? ' selected' : '') + '>' + esc(s.label) + '</option>'; }).join('') + '</select></label>' +
-        '<button type="button" class="btn-ghost pv-zdemo" data-pzact="demo" title="Phát kịch bản đã chọn từ đầu, mỗi sự kiện một nhịp">▶ Chạy demo</button>' +
-        '<button type="button" class="btn-ghost pv-zpeek" data-pzact="peek" title="Chạy ngay kịch bản đã chọn từ đầu tới trạng thái ổn định, không hoạt hình, vẽ luôn kết quả cuối">⏭⏭ Xem ngay kết quả</button>' +
-        '<button type="button" class="btn-ghost" data-pzact="play" id="pv-zplay" aria-pressed="false">▶ Tiếp</button>' +
-        '<button type="button" class="btn-ghost" data-pzact="step" title="Xử lý sự kiện kế tiếp rồi dừng">⏭ Từng sự kiện</button>' +
-        '<button type="button" class="btn-ghost pv-zfinal" data-pzact="final" title="Chạy tiếp từ trạng thái hiện tại tới khi mạng ổn định (không hoạt hình); gặp hẹn giờ WTR thì dừng trước, bấm lần nữa để chạy qua WTR">⏭⏭ Tới kết quả cuối</button>' +
+        '<span class="pv-playg" role="group" aria-label="Điều khiển phát"><button type="button" class="btn btn--primary pv-zdemo" data-pzact="demo" title="Phát kịch bản đã chọn từ đầu, mỗi sự kiện một nhịp">' + icl('play', 'Chạy demo') + '</button>' +
+        '<button type="button" class="btn" data-pzact="play" id="pv-zplay" aria-pressed="false" title="Dừng / tiếp tục phát (phím Space)">' + icl('play', 'Tiếp') + '</button>' +
+        '<button type="button" class="btn" data-pzact="step" title="Xử lý sự kiện kế tiếp rồi dừng">' + icl('step-forward', 'Từng sự kiện') + '</button>' +
+        '<button type="button" class="btn pv-zfinal" data-pzact="final" title="Chạy ngay tới khi mạng ổn định, không hoạt hình (chọn kịch bản khác = chạy kịch bản đó từ đầu). Gặp hẹn giờ WTR thì dừng trước; bấm lần nữa để chạy qua WTR">' + icl('skip-forward', 'Tới kết quả') + '</button>' +
+        '<button type="button" class="btn" data-pzact="reset" title="Về đầu kịch bản (t = 0), chưa chạy">' + icl('rotate-ccw', 'Đặt lại') + '</button></span>' +
         '<span class="seg-group pv-zview" role="group" aria-label="So sánh trước và sau"><button type="button" class="seg-btn" data-pzview="before" title="Trạng thái ngay trước sự cố / lệnh gần nhất">Trước</button><button type="button" class="seg-btn is-on" data-pzview="after" title="Trạng thái hiện tại / kết quả cuối">Sau</button></span>' +
-        '<button type="button" class="btn-ghost" data-pzact="reset" title="Về đầu kịch bản (t = 0), chưa chạy">↺ Đặt lại</button>' +
         '<span class="seg-group" role="group" aria-label="Tốc độ nhịp">' + pfs.map(function (x) { return '<button type="button" class="seg-btn' + (x === z.paceF ? ' is-on' : '') + '" data-pzpf="' + x + '">×' + String(x).replace('.', ',') + '</button>'; }).join('') + '</span>' +
-        '<span class="seg-group" role="group" aria-label="Thu phóng"><button type="button" class="seg-btn" data-pzz="out" title="Thu nhỏ">−</button><button type="button" class="seg-btn" data-pzz="fit" title="Vừa màn hình">⤢</button><button type="button" class="seg-btn" data-pzz="in" title="Phóng to">+</button></span>' +
+        '<span class="seg-group pv-zzoom" role="group" aria-label="Thu phóng"><button type="button" class="seg-btn" data-pzz="out" aria-label="Thu nhỏ" title="Thu nhỏ">' + ic('zoom-out') + '</button><button type="button" class="seg-btn" data-pzz="fit" aria-label="Vừa màn hình" title="Vừa màn hình">' + ic('scan') + '</button><button type="button" class="seg-btn" data-pzz="in" aria-label="Phóng to" title="Phóng to">' + ic('zoom-in') + '</button></span>' +
         '<span class="pv-zclock" id="pv-zclock"></span>' +
-        '<button type="button" class="btn-ghost pv-zclose" data-pzact="close" title="Đóng (Esc)" aria-label="Đóng màn phóng to">✕ Đóng</button></div>' +
+        '<button type="button" class="btn pv-zclose" data-pzact="close" title="Đóng (Esc)" aria-label="Đóng màn phóng to">' + icl('x', 'Đóng') + '</button></div>' +
       '<div class="pv-zcap" id="pv-zcap" aria-live="polite"></div><div class="pv-zsum" id="pv-zsum" aria-live="polite" hidden></div>' +
       '<div class="pv-zmain"><div class="pv-zstage" id="pv-zstage"></div>' +
         '<aside class="pv-zside" aria-label="Điều khiển luồng và nhật ký">' +
           '<div class="pv-zsec"><div class="pv-zh">Luồng <span class="muted pv-small">bấm tên để làm nổi + chấm chạy A → Z</span></div>' + slotNoteHtml(sc) + '<div class="pv-zchips" id="pv-zchips"></div></div>' +
           '<div class="pv-zsec"><div class="pv-zh">Cắt nhanh <span class="muted pv-small">hoặc bấm thẳng vào sợi' + (ring ? ' / nút' : '') + '</span></div><div class="pv-zquick">' +
-            sc.topology.links.map(function (l) { return '<button type="button" class="var-chip" data-pzcut="' + esc(l.id) + '" title="Cắt / sửa cả nhịp ' + esc(l.a + '–' + l.b) + '">✂ ' + esc(l.a + '–' + l.b) + (sc.topology.links.filter(function (q) { return [q.a, q.b].sort().join() === [l.a, l.b].sort().join(); }).length > 1 ? ' (' + esc(l.id) + ')' : '') + '</button>'; }).join('') +
-            (ring ? sc.topology.nodes.map(function (n) { return '<button type="button" class="var-chip" data-pznode="' + esc(n.id) + '" title="Làm hỏng / sửa nút">⚠ ' + esc(n.id) + '</button>'; }).join('') : '') +
-            '<button type="button" class="var-chip" data-pzact="repair">✔ Sửa hết</button></div></div>' +
+            sc.topology.links.map(function (l) { return '<button type="button" class="var-chip" data-pzcut="' + esc(l.id) + '" title="Cắt / sửa cả nhịp ' + esc(l.a + '–' + l.b) + '">' + ic('scissors', 13) + esc(l.a + '–' + l.b) + (sc.topology.links.filter(function (q) { return [q.a, q.b].sort().join() === [l.a, l.b].sort().join(); }).length > 1 ? ' (' + esc(l.id) + ')' : '') + '</button>'; }).join('') +
+            (ring ? sc.topology.nodes.map(function (n) { return '<button type="button" class="var-chip" data-pznode="' + esc(n.id) + '" title="Làm hỏng / sửa nút ' + esc(n.id) + '">' + ic('server-off', 13) + 'nút ' + esc(n.id) + '</button>'; }).join('') : '') +
+            '<button type="button" class="var-chip" data-pzact="repair">' + ic('wrench', 13) + 'Sửa hết</button></div></div>' +
           '<details class="pv-zsec pv-zlogbox"' + (z.logOpen ? ' open' : '') + '><summary class="pv-zh">Nhật ký tuần tự</summary><ol class="pv-seq pv-zseq" id="pv-zseq"></ol></details>' +
           '<div class="pv-zlegend muted pv-small">● nguồn · ▶ đích · nét liền = đang trên W · viền đôi = đang trên P · chữ U = quay đầu (vòng lại) · ✕ = đứt · chấm chạy = đi theo luồng từ nguồn tới đích</div>' +
         '</aside></div>';
@@ -3975,7 +3991,7 @@
       var same = last ? marks.filter(function (m) { return seqWanted(m) && Math.abs(m.t - last.t) < 1e-6; }) : [];
       var more = same.length > 3 ? ' <span class="muted">(+' + (same.length - 3) + ' việc cùng lúc, xem nhật ký)</span>' : '';
       cap.innerHTML = last ? '<span class="pv-zcapt">t = ' + esc(msAuto(last.t)) + '</span> ' + same.slice(0, 3).map(function (m) { return '<span class="pv-zcapi">' + seqText(sim, m, ring) + '</span>'; }).join('') + more
-        : '<span class="muted">Chưa có sự kiện. Chọn kịch bản rồi bấm “▶ Chạy demo”, hoặc bấm “✂” để cắt một nhịp.</span>';
+        : '<span class="muted">Chưa có sự kiện. Chọn kịch bản rồi bấm “Chạy demo”, hoặc bấm một nhịp ở “Cắt nhanh” để cắt.</span>';
       abbrDecorate(cap);
     }
     var ol = $('#pv-zseq');
@@ -3990,7 +4006,7 @@
   function zSim() { var z = pv.z; return z.view === 'before' && z.simB ? z.simB : z.sim; }
   function zoomPlayBtn() {
     var z = pv.z, b = $('#pv-zplay'); if (!z || !b) return;
-    b.textContent = z.playing ? '⏸ Dừng' : '▶ Tiếp'; b.classList.toggle('is-on', z.playing); b.setAttribute('aria-pressed', String(z.playing));
+    b.innerHTML = z.playing ? icl('pause', 'Dừng') : icl('play', 'Tiếp'); b.classList.toggle('is-on', z.playing); b.setAttribute('aria-pressed', String(z.playing));
     var d = $('#pv-zoom .pv-zdemo'); if (d) d.classList.toggle('is-on', !!z.demo && z.playing);
   }
   function zoomPlay(on) {
@@ -4059,7 +4075,7 @@
       else if (a === 'step') { zoomPlay(false); z.view = 'after'; z.wtrWait = null; z.beat = null; z.vt = null; if (ProtModel.nextAt(z.sim) != null) ProtModel.step(z.sim); zoomRefresh(true); }
       else if (a === 'reset') { zoomPlay(false); zoomBuild(($('#pv-zsrc') || {}).value || z.src, null); z.demo = false; zoomRefresh(true); }
       else if (a === 'final') zoomFinal(false);
-      else if (a === 'peek') zoomFinal(true);
+      else if (a === 'peek') zoomFinal(true); // nút cũ (đã gộp vào "Tới kết quả"); giữ cho liên kết/test cũ
       else if (a === 'repair') { var sim = z.sim; z.view = 'after'; z.wtrWait = null; Object.keys(sim.fib).forEach(function (fid) { zApply({ type: 'repair', fiber: fid, link: sim.topo.fib[fid].link.id }); }); Object.keys(sim.down).forEach(function (nid) { zApply({ type: 'node-repair', node: nid }); }); zoomRefresh(true); zoomPlay(true); }
       else if (a === 'showall') { z.hide = {}; zoomRefresh(true); }
       return true;
@@ -4089,12 +4105,12 @@
   }
   function vzSvg(key) { return key === 'mini' ? $('#pv-mini .pv-minisvg') : $('#pv-svg'); }
   function vzBarHtml(key) {
-    var tip = 'Thu phóng ngay trong ô: − / + / ⤢ Vừa khung; Ctrl + lăn chuột (hoặc bấm vào sơ đồ rồi lăn chuột); hai ngón chụm trên điện thoại; kéo để di chuyển khi đã phóng; nhấp đúp vào chỗ trống = vừa khung';
+    var tip = 'Thu phóng ngay trong ô: Thu nhỏ / Phóng to / Vừa khung; Ctrl + lăn chuột (hoặc bấm vào sơ đồ rồi lăn chuột); hai ngón chụm trên điện thoại; kéo để di chuyển khi đã phóng; nhấp đúp vào chỗ trống = vừa khung';
     return '<span class="pv-vzbar" role="group" aria-label="Thu phóng sơ đồ" title="' + esc(tip) + '">' +
-      '<button type="button" class="pv-vzb" data-vzact="out" data-vzk="' + key + '" aria-label="Thu nhỏ" title="Thu nhỏ">−</button>' +
+      '<button type="button" class="pv-vzb" data-vzact="out" data-vzk="' + key + '" aria-label="Thu nhỏ" title="Thu nhỏ (Ctrl + lăn chuột)">' + ic('zoom-out', 15) + '</button>' +
       '<span class="pv-vzl" data-vzl="' + key + '" aria-live="polite">100%</span>' +
-      '<button type="button" class="pv-vzb" data-vzact="in" data-vzk="' + key + '" aria-label="Phóng to" title="Phóng to">+</button>' +
-      '<button type="button" class="pv-vzb pv-vzfit" data-vzact="fit" data-vzk="' + key + '" title="Vừa khung">⤢ Vừa khung</button></span>';
+      '<button type="button" class="pv-vzb" data-vzact="in" data-vzk="' + key + '" aria-label="Phóng to" title="Phóng to (Ctrl + lăn chuột)">' + ic('zoom-in', 15) + '</button>' +
+      '<button type="button" class="pv-vzb pv-vzfit" data-vzact="fit" data-vzk="' + key + '" aria-label="Vừa khung" title="Vừa khung (nhấp đúp chỗ trống)">' + ic('scan', 15) + '</button></span>';
   }
   /** Đặt viewBox theo trạng thái đã nhớ (gọi sau mỗi lần SVG được vẽ lại). */
   function vzApply(key) {
@@ -4225,7 +4241,7 @@
   }
   function slotNoteHtml(sc) {
     var t = slotNoteText(sc); if (!t) return '';
-    return '<details class="pv-slotnote"><summary title="' + esc(t) + '">ⓘ Số # trong tên luồng là gì?</summary><p class="pv-small">' + esc(t) + '</p></details>';
+    return '<details class="pv-slotnote"><summary title="' + esc(t) + '">' + ic('info', 14) + ' Số # trong tên luồng là gì?</summary><p class="pv-small">' + esc(t) + '</p></details>';
   }
 
   // ---------- màn phóng to: tới kết quả cuối, Trước | Sau, tóm tắt ----------
@@ -4283,7 +4299,7 @@
   }
   function zoomSumHtml() {
     var z = pv.z, A = z.sim;
-    if (!z.evlog.length) return '<b>Kết quả:</b> chưa có sự cố hay lệnh nào nên mạng giữ trạng thái bình thường (mọi luồng trên W). Bấm một nhịp ở “Cắt nhanh”, hoặc chọn kịch bản rồi “⏭⏭ Xem ngay kết quả”.';
+    if (!z.evlog.length) return '<b>Kết quả:</b> chưa có sự cố hay lệnh nào nên mạng giữ trạng thái bình thường (mọi luồng trên W). Bấm một nhịp ở “Cắt nhanh”, hoặc chọn kịch bản rồi bấm “Tới kết quả”.';
     var last = z.evlog.slice().sort(function (a, b) { return a.at - b.at; }).filter(function (e) { return e.at >= z.tB; }).map(function (e) { return evShort(e.ev); }).join(' + ');
     if (z.view === 'before') return '<b>Trước:</b> trạng thái ngay trước “' + esc(last) + '” (t = ' + esc(msAuto(z.tB)) + '). Bấm “Sau” để xem kết quả.';
     var d = zoomDiff(A, z.simB || A, z.tB || 0), p = [];
@@ -4295,7 +4311,7 @@
     var tot = d.outage.reduce(function (s, q) { return s + q.us; }, 0), mx = d.outage.slice().sort(function (a, b) { return b.us - a.us; })[0];
     p.push('<span class="pv-zsi"><b>Gián đoạn:</b> ' + (d.outage.length ? 'dài nhất ' + esc(msAuto(mx.us)) + ' (' + esc(mx.n) + (mx.open ? ', vẫn đang mất' : '') + '); cộng dồn ' + esc(msAuto(tot)) + ' trên ' + d.outage.length + ' luồng' : 'không có') + '</span>');
     var head = '<b>Kết quả cuối</b> sau ' + esc(last) + ' · t = ' + esc(msAuto(A.t));
-    if (z.wtrWait) head += ' · <span class="pv-zwtr">đang chờ WTR ' + esc(msAuto(z.wtrWait.waitUs)) + ' tại ' + esc(z.wtrWait.node) + '; bấm “⏭⏭ Tới kết quả cuối” lần nữa để tới sau WTR</span>';
+    if (z.wtrWait) head += ' · <span class="pv-zwtr">đang chờ WTR ' + esc(msAuto(z.wtrWait.waitUs)) + ' tại ' + esc(z.wtrWait.node) + '; bấm “Tới kết quả” lần nữa để tới sau WTR</span>';
     else if (!z.done) head += ' · <span class="muted">chưa ổn định</span>';
     return head + '<div class="pv-zsl">' + p.join('') + '</div>';
   }
@@ -4349,10 +4365,12 @@
     var A = (TP() || {}).abbrev || {}, sc = pv.sc;
     var tbl = function (title, list) { return '<h3>' + esc(title) + '</h3><table class="values pv-abt"><tbody>' + (list || []).map(function (e) { return '<tr><td><b>' + esc(e.abbr) + '</b></td><td>' + esc(e.full) + '</td><td>' + esc(e.vi) + '</td></tr>'; }).join('') + '</tbody></table>'; };
     var mine = sc ? (sc.requests || []).concat(sc.status || []).filter(function (r) { return r && r.abbr && abbrInfo(r.abbr); }) : [];
-    return '<div class="pv-abin" role="document"><div class="pv-abhd"><h2>Cách đọc viết tắt</h2><button type="button" class="btn-ghost btn-sm" data-pact="abbr">✕ Đóng</button></div>' +
+    var gl = ((TP() || {}).glossary || []).filter(Boolean);
+    return '<div class="pv-abin" role="document"><div class="pv-abhd"><h2>Thuật ngữ &amp; cách đọc viết tắt</h2><button type="button" class="btn-icon" data-pact="abbr" aria-label="Đóng" title="Đóng (Esc)">' + ic('x') + '</button></div>' +
       (A.note ? '<p class="pv-abnote">' + esc(A.note) + '</p>' : '') +
       (mine.length ? '<h3>Mã của ' + esc(sc.short || sc.name) + '</h3><table class="values pv-abt"><tbody>' + mine.map(function (r) { var x = abbrInfo(r.abbr); return '<tr><td><b>' + esc(r.abbr) + '</b>' + (r.code ? ' <small class="mono">' + esc(r.code) + '</small>' : '') + '</td><td>' + esc(x.full) + '</td><td>' + esc(r.plain || x.vi) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
-      '<div class="pv-abgrid">' + tbl('Phần đầu (xin gì)', A.heads) + tbl('Hậu tố (ở đâu / mức nào)', A.suffixes) + tbl('Viết tắt khác (đọc nguyên cụm)', A.others) + '</div></div>';
+      '<div class="pv-abgrid">' + tbl('Phần đầu (xin gì)', A.heads) + tbl('Hậu tố (ở đâu / mức nào)', A.suffixes) + tbl('Viết tắt khác (đọc nguyên cụm)', A.others) + '</div>' +
+      (gl.length ? '<h3>Thuật ngữ</h3><dl class="pv-gl">' + gl.map(function (g) { return '<dt>' + esc(g.abbr) + (g.name && g.name !== g.abbr ? ' <span class="muted">· ' + esc(g.name) + '</span>' : '') + '</dt><dd>' + esc(g.desc || '') + '</dd>'; }).join('') + '</dl>' : '') + '</div>';
   }
   function toggleAbbr() {
     var d = $('#pv-abdlg'); if (!d) return;
@@ -4394,8 +4412,8 @@
 
   // ---------- bố cục rộng: ẩn điều hướng, ngăn kéo Thuật ngữ ----------
   function wideBtnsHtml() {
-    return '<span class="pv-wbtns"><button type="button" class="btn-ghost btn-sm" data-pact="abbr" title="Quy tắc đọc mã: phần đầu + hậu tố">Aa Cách đọc viết tắt</button>' +
-      '<button type="button" class="btn-ghost btn-sm" data-pact="help" aria-pressed="' + !!pv.help + '" title="Thuật ngữ của chuyển mạch bảo vệ">ⓘ Thuật ngữ</button></span>';
+    // gộp "Cách đọc viết tắt" + "Thuật ngữ" (Z2 #5): một hộp có cả quy tắc phần đầu + hậu tố và bảng thuật ngữ
+    return '<span class="pv-wbtns"><button type="button" class="btn btn--sm" data-pact="abbr" aria-haspopup="dialog" title="Thuật ngữ và cách đọc viết tắt (phần đầu + hậu tố)">' + icl('book-a', 'Thuật ngữ') + '</button></span>';
   }
   function applyWide() {
     var app = document.getElementById('app'); if (!app) return;
@@ -4421,20 +4439,29 @@
   // ---------- trang So sánh ----------
   function renderCompare() {
     var T = TP(), v = document.getElementById('view-prot'), C = T.compare || { cols: [], rows: [] }, list = schemes();
-    v.innerHTML = '<section class="stack-head"><div class="head-top"><span class="eyebrow">Truyền dẫn · Chuyển mạch bảo vệ</span><h1 class="stack-title">So sánh các cơ chế bảo vệ</h1>' +
-      (T.intro ? '<p class="stack-summary">' + esc(T.intro) + '</p>' : '') + '</div><nav class="seg-group pv-pick" aria-label="Chọn cơ chế">' +
-      list.map(function (s) { return '<a class="seg-btn" href="#prot/' + esc(s.id) + '">' + esc(s.short || s.name) + '</a>'; }).join('') + '<a class="seg-btn is-on" href="#prot/compare" aria-current="page">So sánh</a></nav></section>' +
-      '<div class="pv-moderow"><span></span>' + wideBtnsHtml() + '</div><div class="pv-abdlg" id="pv-abdlg" role="dialog" aria-label="Cách đọc viết tắt" hidden></div>' +
-      '<section class="card" aria-labelledby="pv-cmp-t"><div class="section-title"><h2 id="pv-cmp-t">Bảng so sánh</h2><span class="muted">bấm tên cột để mở mô phỏng</span></div><div class="tbl-wrap"><table class="values pv-cmp"><thead><tr><th>Tiêu chí</th>' +
+    v.innerHTML = '<section class="stack-head pv-head"><div><span class="eyebrow">Thực hành · Chuyển mạch bảo vệ</span><h1 class="stack-title">So sánh các cơ chế bảo vệ</h1>' +
+      (T.intro ? '<p class="stack-summary pv-sum" title="' + esc(T.intro) + '">' + esc(T.intro) + '</p>' : '') + '</div></section>' +
+      '<div class="toolbar pv-moderow">' + pickSelHtml('compare') + wideBtnsHtml() + '</div>' + abDlgShell() +
+      '<section class="card" id="pv-sec-cmp" aria-labelledby="pv-cmp-t"><div class="section-title"><h2 id="pv-cmp-t">Bảng so sánh</h2><span class="muted">bấm tên cột để mở mô phỏng</span></div><div class="tbl-wrap"><table class="values pv-cmp"><thead><tr><th>Tiêu chí</th>' +
       (C.cols || []).map(function (c) { var s = schemeById(c.id); return '<th>' + (s ? '<a href="#prot/' + esc(c.id) + '">' + esc(c.label || c.id) + '</a>' : esc(c.label || c.id)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       (C.rows || []).map(function (r) {
         return '<tr><th scope="row">' + esc(r.label) + (r.source ? '<div class="muted pv-small">' + esc(r.source) + '</div>' : '') + '</th>' +
           (C.cols || []).map(function (c) { var val = r.values && has(r.values, c.id) ? r.values[c.id] : '—'; return '<td>' + esc(val) + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div></section>' +
-      '<section class="card"><div class="section-title"><h2>Các cơ chế</h2></div><div class="pv-cards">' + list.map(function (s) {
+      '<section class="card" id="pv-sec-cards"><div class="section-title"><h2>Các cơ chế</h2><span class="muted">bấm để mở mô phỏng</span></div><div class="pv-cards">' + list.map(function (s) {
         return '<a class="pv-card" href="#prot/' + esc(s.id) + '"><b>' + esc(s.name) + '</b><span class="chip">' + esc(s.layer || '') + '</span><span class="muted pv-small">' + esc(s.summary || '') + '</span></a>';
-      }).join('') + '</div></section>';
+      }).join('') + '</div></section>' + introHtml(null);
     renderDetail(null);
+    tocSet();
+  }
+  /** Mục lục trong trang (thanh trái, FSToc): chỉ các phần đang hiện của chế độ hiện tại. */
+  function tocSet() {
+    if (!root.FSToc) return;
+    var L = pv.id === 'compare' ? [['pv-sec-cmp', 'Bảng so sánh'], ['pv-sec-cards', 'Các cơ chế'], ['pv-sec-intro', 'Giới thiệu']]
+      : pv.mode === 'step' ? [['pv-sw', 'Từng bước'], ['pv-sec-sum', 'Cơ chế tóm tắt'], ['pv-sec-pit2', 'Hiểu lầm hay gặp'], ['pv-sec-intro2', 'Giới thiệu']]
+      : [['pv-sec-dia', 'Sơ đồ mạng'], ['pv-sec-steps', 'Diễn biến từng bước'], ['pv-sec-aps', 'Byte APS'], ['pv-sec-tl', 'Dòng thời gian'], ['pv-sec-ctl', 'Điều khiển & lệnh'],
+        ['pv-sec-ex', 'Ví dụ chuẩn'], ['pv-sec-rq', 'Bảng ưu tiên'], ['pv-sec-pit', 'Hiểu lầm hay gặp'], ['pv-sec-intro', 'Giới thiệu']];
+    root.FSToc.set(L.map(function (x) { return { id: x[0], label: x[1] }; }));
   }
 
   // =====================================================================
@@ -4447,7 +4474,7 @@
   function setPlaying(on) {
     if (pv.beat) { var nw = performance.now(); if (!on) pv.beat.frac = Math.min(1, (nw - pv.beat.t0) / pv.beat.dur); else if (pv.beat.frac != null) { pv.beat.t0 = nw - pv.beat.frac * pv.beat.dur; pv.beat.frac = null; } }
     pv.playing = on;
-    var b = $('#pv-play'); if (b) { b.textContent = on ? '⏸ Dừng' : '▶ Chạy'; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
+    var b = $('#pv-play'); if (b) { b.innerHTML = on ? icl('pause', 'Dừng') : icl('play', 'Chạy'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); }
     if (on) pv.done = false;
   }
   function frame(now) {
@@ -4525,19 +4552,19 @@
       var F = sim.topo.fib[id]; if (!F) return;
       var st = sim.fib[id] || 'ok';
       items.push('<div class="pv-mh">Sợi ' + esc(id) + '<small>' + esc(fiberDesc(F.f, F.link)) + '</small></div>');
-      if (st !== 'sf') items.push(mi('cut', 'fiber', id, '✂ Cắt sợi này (SF)'));
-      if (st === 'ok') items.push(mi('sd', 'fiber', id, '≈ Suy giảm (SD)'));
-      if (st !== 'ok') items.push(mi(st === 'sd' ? 'clear-sd' : 'repair', 'fiber', id, '✔ Sửa sợi'));
-      items.push(mi('cut', 'link', F.link.id, '✂ Cắt cả nhịp ' + F.link.a + '–' + F.link.b + ' (đứt cáp)'));
+      if (st !== 'sf') items.push(mi('cut', 'fiber', id, 'Cắt sợi này (SF)'));
+      if (st === 'ok') items.push(mi('sd', 'fiber', id, 'Suy giảm (SD)'));
+      if (st !== 'ok') items.push(mi(st === 'sd' ? 'clear-sd' : 'repair', 'fiber', id, 'Sửa sợi'));
+      items.push(mi('cut', 'link', F.link.id, 'Cắt cả nhịp ' + F.link.a + '–' + F.link.b + ' (đứt cáp)'));
       items.push(defectMenu(id));
-      if ((F.link.fibers || []).some(function (f) { return sim.fib[f.id]; })) items.push(mi('repair', 'link', F.link.id, '✔ Sửa cả nhịp'));
+      if ((F.link.fibers || []).some(function (f) { return sim.fib[f.id]; })) items.push(mi('repair', 'link', F.link.id, 'Sửa cả nhịp'));
     } else if (kind === 'link') {
       var L = sim.topo.linkById[id]; if (!L) return;
       items.push('<div class="pv-mh">Nhịp ' + esc(L.a + '–' + L.b) + '<small>' + esc((L.km != null ? fnum(L.km) + ' km, ' : '') + (L.fibers || []).length + ' sợi') + '</small></div>');
-      items.push(mi('cut', 'link', id, '✂ Cắt cả nhịp (SF)'), mi('sd', 'link', id, '≈ Suy giảm cả nhịp (SD)'), mi('repair', 'link', id, '✔ Sửa nhịp'));
+      items.push(mi('cut', 'link', id, 'Cắt cả nhịp (SF)'), mi('sd', 'link', id, 'Suy giảm cả nhịp (SD)'), mi('repair', 'link', id, 'Sửa nhịp'));
     } else {
       items.push('<div class="pv-mh">' + esc(nodeLabel(id)) + '</div>');
-      if (ProtModel.isRing(sc.kind)) items.push(sim.down[id] ? mi('node-repair', 'node', id, '✔ Sửa nút') : mi('node-fail', 'node', id, '⚠ Làm hỏng nút (mất điện)'));
+      if (ProtModel.isRing(sc.kind)) items.push(sim.down[id] ? mi('node-repair', 'node', id, 'Sửa nút') : mi('node-fail', 'node', id, 'Làm hỏng nút (mất điện)'));
       items.push('<button type="button" class="pv-mi" role="menuitem" data-pmcmd="' + esc(id) + '">⌨ Lệnh ngoài tại nút này…</button>');
     }
     m.innerHTML = items.join('');
@@ -4558,15 +4585,16 @@
     var out = '<div class="pv-mh pv-mh2">Lỗi theo luồng / tín hiệu<small>chỉ kiểu giám sát được ghi mới thấy</small></div>';
     if (cur) {
       var t0 = ProtModel.trigById(sim, cur.t);
-      return out + '<button type="button" class="pv-mi" role="menuitem" data-pmev="clear-defect" data-pmk="fiber" data-pmid="' + esc(fid) + '" data-pmtrig="' + esc(cur.t) + '">✔ Hết ' + esc(t0 ? t0.label || t0.id : cur.t) + (cur.svc ? ' (luồng ' + esc(cur.svc) + ')' : '') + '</button>';
+      return out + '<button type="button" class="pv-mi" role="menuitem" data-pmev="clear-defect" data-pmk="fiber" data-pmid="' + esc(fid) + '" data-pmtrig="' + esc(cur.t) + '">' + ic('wrench', 14) + 'Hết ' + esc(t0 ? t0.label || t0.id : cur.t) + (cur.svc ? ' (luồng ' + esc(cur.svc) + ')' : '') + '</button>';
     }
     if (svcs.length > 1) out += '<label class="pv-mlab">luồng <select id="pv-mdsvc" class="pv-sel">' + svcs.map(function (v) { return '<option value="' + esc(v.id) + '">' + esc(v.id + ' · ' + (v.label || v.id)) + '</option>'; }).join('') + '<option value="">mọi luồng qua sợi</option></select></label>';
     else if (svcs.length === 1) out += '<input type="hidden" id="pv-mdsvc" value="' + esc(svcs[0].id) + '">';
     return out + trs.map(function (t) {
-      return '<button type="button" class="pv-mi" role="menuitem" data-pmev="defect" data-pmk="fiber" data-pmid="' + esc(fid) + '" data-pmtrig="' + esc(t.id) + '" title="' + esc(t.label || t.id) + '">⚡ ' + esc(t.id) + ' <small class="muted">· thấy: ' + esc((t.types || ['mọi kiểu']).join(', ')) + '</small></button>';
+      return '<button type="button" class="pv-mi" role="menuitem" data-pmev="defect" data-pmk="fiber" data-pmid="' + esc(fid) + '" data-pmtrig="' + esc(t.id) + '" title="' + esc(t.label || t.id) + '">' + ic('zap', 14) + esc(t.id) + ' <small class="muted">· thấy: ' + esc((t.types || ['mọi kiểu']).join(', ')) + '</small></button>';
     }).join('');
   }
-  function mi(type, k, id, label) { return '<button type="button" class="pv-mi" role="menuitem" data-pmev="' + type + '" data-pmk="' + k + '" data-pmid="' + esc(id) + '">' + esc(label) + '</button>'; }
+  var MI_IC = { cut: 'scissors', repair: 'wrench', sd: 'activity', 'node-fail': 'server-off', 'node-repair': 'wrench' };
+  function mi(type, k, id, label) { return '<button type="button" class="pv-mi" role="menuitem" data-pmev="' + type + '" data-pmk="' + k + '" data-pmid="' + esc(id) + '">' + ic(MI_IC[type] || 'chevron-right', 14) + esc(label) + '</button>'; }
   function closeMenu() { var m = $('#pv-menu'); if (m) m.hidden = true; if (pv.menu && pv.menu.anchor && pv.menu.anchor.focus && document.activeElement && document.activeElement.closest && document.activeElement.closest('.pv-menu')) pv.menu.anchor.focus(); pv.menu = null; }
 
   function runExampleOnDiagram(exId) {
@@ -4603,7 +4631,7 @@
     if ((b = t.closest('[data-ppf]'))) { pv.st.paceF = +b.getAttribute('data-ppf'); save(); if (pv.beat) pv.beat.dur = BEAT_MS / pv.st.paceF; $$('[data-ppf]').forEach(function (x) { x.classList.toggle('is-on', +x.getAttribute('data-ppf') === pv.st.paceF); }); return; }
     if ((b = t.closest('[data-ctfree]'))) { openFreeCodes(b.getAttribute('data-ctfree'), b.getAttribute('data-ctgo')); return; }
     if ((b = t.closest('#pv-sw [data-ctgo]'))) { pv.ctFocus = b.getAttribute('data-ctgo'); var cbx = $('#pv-codes'); if (cbx) cbx.classList.remove('is-closed'); ctScroll($('#pv-ctsc'), pv.ctFocus, true); return; }
-    if ((b = t.closest('[data-pctog]'))) { var cx = $('#pv-codes'); if (cx) { var cl = cx.classList.toggle('is-closed'); b.setAttribute('aria-expanded', String(!cl)); b.textContent = cl ? 'Bảng mã ▸' : 'Bảng mã ▾'; } return; }
+    if ((b = t.closest('[data-pctog]'))) { var cx = $('#pv-codes'); if (cx) { var cl = cx.classList.toggle('is-closed'); b.setAttribute('aria-expanded', String(!cl)); } return; }
     if ((b = t.closest('[data-psm]'))) { var sa = b.getAttribute('data-psm'); if (sa === 'auto') smSetAuto(!pv.smTimer); else { smSetAuto(false); smGo(sa === 'next' ? 1 : -1); } return; }
     if ((b = t.closest('#pv-sw [data-pk]'))) { if (pv.sm) { smSetAuto(false); pv.sm.k = +b.getAttribute('data-pk'); smRender(); } return; }
     if ((b = t.closest('[data-pexstep]'))) { openStepFor(b.getAttribute('data-pexstep')); return; }
@@ -4688,6 +4716,7 @@
     var tmp = document.createElement('div'); tmp.innerHTML = cmdHtml(pv.sc); box.parentNode.replaceChild(tmp.firstChild, box);
   }
   function onChange(e) {
+    if (e.target.classList && e.target.classList.contains('pv-picksel')) { var h = '#prot/' + e.target.value; if (root.AppNav && root.AppNav.go) root.AppNav.go(h); else location.hash = h; return; }
     if (!pv.active) return;
     var pc = e.target.getAttribute && e.target.getAttribute('data-pcmp');
     if (pc) { (pv.cmp = pv.cmp || cmpDefaults())[pc] = e.target.value; pv.cmp.ran = false; cmpRender(); return; }

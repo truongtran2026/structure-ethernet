@@ -732,6 +732,8 @@
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
   }
+  /** Icon Lucide (FSIcon của vỏ); chạy trong Node/test không có vỏ → ''. */
+  function ico(name, o) { return root.FSIcon ? root.FSIcon(name, o) : ''; }
   function maps() { return (Array.isArray(root.TMAPS) ? root.TMAPS : []).filter(function (x) { return x && x.id; }); }
   function sortedMaps() {
     var key = function (x) { return x.order != null ? +x.order : 1000 + METHOD_ORDER.indexOf(methodOf(x)) * 10; };
@@ -857,8 +859,9 @@
         'Hai khung có vị trí ô khác nhau; xem chú giải màu của từng kịch bản.';
       if (hasFs) note += ' FS là byte chèn cố định, KHÔNG liên quan đến chèn bù: có ở cả hai vì tốc độ client không lấp vừa vùng tải.';
     } else note = 'Chưa có kịch bản cùng client/server bằng phương pháp còn lại để so sánh.';
-    var link = pr ? '<a class="btn-ghost sim-pairbtn" data-simpair="' + esc(pr.id) + '" href="#sim/' + esc(pr.id) + '">Cùng ' + esc(nameOfUnit(sc.client)) + ' → ' + esc(nameOfUnit(sc.server)) + ' bằng ' + esc(methodOf(pr)) + ' ⇄</a>' : '';
-    return '<section class="card sim-card sim-diff" aria-labelledby="sim-diff-t"><div class="section-title"><h2 id="sim-diff-t">' + (pr ? 'AMP khác BMP ở đâu' : 'Đặc điểm ' + esc(m)) + '</h2>' + link + '</div>' +
+    var link = pr ? '<a class="btn btn--sm sim-pairbtn" data-simpair="' + esc(pr.id) + '" href="#sim/' + esc(pr.id) + '" title="Mở kịch bản ' + esc(nameOfUnit(sc.client)) + ' → ' + esc(nameOfUnit(sc.server)) + ' bằng ' + esc(methodOf(pr)) + ' (giữ độ lệch clock)">' +
+      ico('arrow-left-right') + 'Cùng ' + esc(nameOfUnit(sc.client)) + ' → ' + esc(nameOfUnit(sc.server)) + ' bằng ' + esc(methodOf(pr)) + '</a>' : '';
+    return '<section class="card sim-card sim-diff" id="sim-diff" aria-labelledby="sim-diff-t"><div class="section-title"><h2 id="sim-diff-t">' + (pr ? 'AMP khác BMP ở đâu' : 'Đặc điểm ' + esc(m)) + '</h2>' + link + '</div>' +
       '<div class="tbl-wrap"><table class="values"><thead><tr><th>Tiêu chí</th>' + th + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
       '<p class="muted calc-small">' + esc(note) + '</p></section>';
   }
@@ -959,32 +962,44 @@
     })[0] || null;
   }
   function headHtml(sc, eyebrow, title, summary) {
-    var fl = sc ? frameLinks(sc) : [], lab = sc ? labLink(sc) : null;
+    var lab = sc ? labLink(sc) : null;
     var impU = sc && sc.imp && sc.imp.otn && sc.imp.otn.id, impHit = unitInLab(impU);
-    return '<section class="stack-head"><div class="head-top"><span class="eyebrow">' + esc(eyebrow) + '</span>' +
+    var cm = sc && cmPresetOf(sc);
+    return '<section class="stack-head sim-head"><div class="head-top"><span class="eyebrow">' + esc(eyebrow) + '</span>' +
       '<h1 class="stack-title">' + esc(title) + '</h1>' +
-      '<p class="stack-summary">' + esc(summary) + '</p>' +
-      (sc ? '<div class="sim-links">' +
+      '<p class="stack-summary">' + esc(summary) + '</p></div>' +
+      // "Xem khung …" và dòng Chuẩn nằm ở bảng chi tiết (mục Liên quan) để sơ đồ lên màn đầu
+      (sc ? '<div class="toolbar sim-links">' +
         (sc.client ? '<span class="chip">client: ' + esc(nameOfUnit(sc.client)) + (sc.clientKbps ? ' · ' + esc(rate(+sc.clientKbps)) : '') + '</span>' : '') +
         (sc.server ? '<span class="chip">server: ' + esc(nameOfUnit(sc.server)) + (sc.serverPayloadKbps ? ' · tải ' + esc(rate(+sc.serverPayloadKbps)) : '') + '</span>' : '') +
-        fl.map(function (f) { return '<a class="btn-ghost" href="#t/' + esc(f) + '">Xem khung ' + esc((root.TFRAMES[f] || {}).name || f) + '</a>'; }).join('') +
-        (lab ? '<a class="btn-ghost" href="#lab/' + esc(lab.id) + '">Mở lab ' + esc(lab.name || lab.id) + '</a>' : '') +
-        (impHit ? '<a class="btn-ghost" data-simlab="' + esc(impHit.lab.id) + '" data-simunit="' + esc(impU) + '" href="#lab/' + esc(impHit.lab.id) + '">Xem ' + esc(nameOfUnit(impU)) + ' trong lab ' + esc(impHit.lab.name || impHit.lab.id) + '</a>' : '') +
-        (cmPresetOf(sc) ? '<a class="btn-ghost" data-simcm="' + esc(cmPresetOf(sc).id) + '" href="#calc/cm/' + esc(cmPresetOf(sc).id) + '">Tính kịch bản này</a>' : '') +
-      '</div>' + (sc.standard ? '<p class="muted calc-small">Chuẩn: ' + esc(sc.standard) + '</p>' : '') : '') + '</div></section>';
+        (lab ? '<a class="btn btn--sm" href="#lab/' + esc(lab.id) + '">' + ico('boxes') + 'Mở lab ' + esc(lab.name || lab.id) + '</a>' : '') +
+        (impHit ? '<a class="btn btn--sm" data-simlab="' + esc(impHit.lab.id) + '" data-simunit="' + esc(impU) + '" href="#lab/' + esc(impHit.lab.id) + '">' + ico('boxes') + 'Xem ' + esc(nameOfUnit(impU)) + ' trong lab ' + esc(impHit.lab.name || impHit.lab.id) + '</a>' : '') +
+        (cm ? '<a class="btn btn--sm" data-simcm="' + esc(cm.id) + '" href="#calc/cm/' + esc(cm.id) + '" title="Mở công cụ Tính Cm với kịch bản và độ lệch clock đang chọn">' + ico('sigma') + 'Tính Cm kịch bản này</a>' : '') +
+      '</div>' : '') + '</section>';
   }
+  /** Mục "Liên quan" của bảng chi tiết: khung tra cứu liên quan + chuẩn. */
+  function relatedHtml(sc) {
+    var fl = frameLinks(sc);
+    if (!fl.length && !sc.standard) return '';
+    return '<h3>Liên quan</h3>' + (fl.length ? '<ul class="plain sim-rel">' + fl.map(function (f) {
+      return '<li><a href="#t/' + esc(f) + '">' + ico('grid-3x3') + 'Xem khung ' + esc((root.TFRAMES[f] || {}).name || f) + '</a></li>'; }).join('') + '</ul>' : '') +
+      (sc.standard ? '<p class="muted calc-small"><b>Chuẩn:</b> ' + esc(sc.standard) + '</p>' : '');
+  }
+  /** Chọn kịch bản trong trang — trùng thanh trái nên chỉ hiện khi thanh trái ẩn (Mở rộng / màn hẹp), xem .nav-dup. */
   function pickerHtml() {
-    var cur = sv.page === 'compare' ? 'compare' : sv.id;
-    return '<nav class="sim-pick" aria-label="Chọn kịch bản">' +
-      (compareSet() ? '<a class="sim-tab sim-tab--cmp' + (cur === 'compare' ? ' is-on' : '') + '" href="#sim/compare"' + (cur === 'compare' ? ' aria-current="page"' : '') + '><b>So sánh</b> AMP · BMP · GMP</a>' : '') +
-      sortedMaps().map(function (x) {
-        return '<a class="sim-tab' + (x.id === cur ? ' is-on' : '') + '" href="#sim/' + esc(x.id) + '"' + (x.id === cur ? ' aria-current="page"' : '') + '><b>' + esc(methodOf(x) === 'PDH-BIT' ? 'PDH' : methodOf(x)) + '</b> ' + esc(x.name || x.id) + '</a>';
-      }).join('') + '</nav>';
+    var cur = sv.page === 'compare' ? 'compare' : sv.id, groups = [], by = {};
+    sortedMaps().forEach(function (x) { var g = methodOf(x) === 'PDH-BIT' ? 'PDH' : methodOf(x); if (!by[g]) { by[g] = []; groups.push(g); } by[g].push(x); });
+    return '<div class="toolbar nav-dup sim-pick"><label class="toolbar-label" for="sim-pick">Kịch bản</label><select id="sim-pick" data-sin="pick">' +
+      (compareSet() ? '<option value="compare"' + (cur === 'compare' ? ' selected' : '') + '>So sánh AMP · BMP · GMP</option>' : '') +
+      groups.map(function (g) {
+        return '<optgroup label="' + esc(g) + '">' + by[g].map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.name || x.id) + '</option>'; }).join('') + '</optgroup>';
+      }).join('') + '</select></div>';
   }
+  function runLabel(on) { return on ? ico('pause') + 'Dừng' : ico('play') + 'Chạy'; }
   function runButtons(extra) {
-    return '<button type="button" class="btn-ghost sim-run" data-sact="run">▶ Chạy</button>' +
-      '<button type="button" class="btn-ghost" data-sact="step">⏭ Từng khung</button>' +
-      '<button type="button" class="btn-ghost" data-sact="reset">↺ Đặt lại</button>' + (extra || '');
+    return '<div class="toolbar sim-runbar"><button type="button" class="btn sim-run" data-sact="run" aria-pressed="false" title="Chạy / dừng hoạt ảnh">' + runLabel(false) + '</button>' +
+      '<button type="button" class="btn" data-sact="step" title="Chạy đúng một khung rồi dừng">' + ico('step-forward') + 'Từng khung</button>' +
+      '<button type="button" class="btn" data-sact="reset" title="Về khung 0, bộ đệm danh định">' + ico('rotate-ccw') + 'Đặt lại</button>' + (extra || '') + '</div>';
   }
   function durSelect() {
     return '<label class="sim-field"><span>Tốc độ hoạt ảnh</span><select data-sin="dur">' + DURS.map(function (o) {
@@ -1025,19 +1040,23 @@
   var MODES_HELP = '<p><b>Minh hoạ</b>: khung nhỏ cùng luật, ppm phóng đại để thấy bù mỗi vài khung. <b>Thực tế</b>: lưới đúng kích thước chuẩn (thu nhỏ khi vẽ), kính lúp xem từng byte.</p>';
 
   /** Thanh chọn chế độ Minh hoạ / Thực tế. */
-  function modeBar(P) {
+  function modeSeg() {
     var toy = sv.mode === 'toy';
-    return '<div class="sim-modebar"><div class="sim-seg" role="group" aria-label="Chế độ mô phỏng">' +
-      '<button type="button" data-sact="mode" data-mode="toy" class="' + (toy ? 'is-on' : '') + '" aria-pressed="' + toy + '">Minh hoạ</button>' +
-      '<button type="button" data-sact="mode" data-mode="real" class="' + (!toy ? 'is-on' : '') + '" aria-pressed="' + !toy + '">Thực tế</button></div>' +
-      '<span class="sim-scale" data-sim="scale">' + esc(toy ? scaleText(P) : 'Số liệu chuẩn: kích thước khung, tốc độ và ppm thật.') + '</span></div>';
+    return '<div class="seg sim-seg" role="group" aria-label="Chế độ mô phỏng">' +
+      '<button type="button" data-sact="mode" data-mode="toy" class="' + (toy ? 'is-on' : '') + '" aria-pressed="' + toy + '" title="Khung nhỏ cùng luật, ppm phóng đại để thấy bù mỗi vài khung">Minh hoạ</button>' +
+      '<button type="button" data-sact="mode" data-mode="real" class="' + (!toy ? 'is-on' : '') + '" aria-pressed="' + !toy + '" title="Lưới đúng kích thước chuẩn, kính lúp xem từng byte">Thực tế</button></div>';
+  }
+  function scaleHtml(P) {
+    return '<p class="sim-scale" data-sim="scale">' + esc(sv.mode === 'toy' ? scaleText(P) : 'Số liệu chuẩn: kích thước khung, tốc độ và ppm thật.') + '</p>';
   }
 
   function controlsHtml(P, toy) {
     var sc = sv.sc, m = P.method, p = params();
     var pc = (sc.ppm && +sc.ppm.client) || 0, ps = (sc.ppm && +sc.ppm.server) || 0;
-    return '<section class="card sim-card" data-zoomctl aria-labelledby="sim-ctl-t"><div class="section-title"><h2 id="sim-ctl-t">Điều khiển</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
-      '<div class="sim-controls">' + runButtons() +
+    return '<section class="card sim-card sim-ctlcard" id="sim-ctl" data-zoomctl aria-labelledby="sim-ctl-t"><div class="section-title"><h2 id="sim-ctl-t">Điều khiển</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
+      '<div class="toolbar sim-modebar"><span class="toolbar-label">Chế độ</span>' + modeSeg() + '</div>' + scaleHtml(P) +
+      runButtons() +
+      '<div class="sim-controls">' +
         (toy ? durSelect() : '<label class="sim-field"><span>Tốc độ</span><select data-sin="fps">' + [[1, '1 khung/s'], [3, '3 khung/s'], [8, '8 khung/s'], [20, '20 khung/s']].map(function (o) {
           return '<option value="' + o[0] + '"' + (sv.st.fps === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>') +
         (m !== 'BMP' && pc ? slider('ppmC', 'Lệch clock client (ppm)', -pc, pc, 1, p.ppmC) : '') +
@@ -1063,22 +1082,29 @@
     return '<p class="muted calc-small" data-sim="toynote">1 khung đồ chơi = ' + fmtN(P.cap, 0) + ' B; khung thật = ' + fmtN(P.toy.realCap, 0) + ' B (×' + fmtN(P.toy.realCap / P.cap, 1) + ')</p>';
   }
 
-  function zoomBtn() { return '<button type="button" class="btn-ghost sim-zoombtn" data-sact="zoom" title="Mở khối mô phỏng to toàn cửa sổ (Esc để thu nhỏ)">⛶ Phóng to</button>'; }
+  // "Phóng to sơ đồ" (zoom-in) chỉ phóng khối mô phỏng — khác "Mở rộng" toàn cục (maximize-2) ở thanh trên
+  function zoomBtn() { return '<button type="button" class="btn btn--sm sim-zoombtn" data-sact="zoom" title="Phóng to khối mô phỏng ra toàn cửa sổ (Esc để thu nhỏ)">' + ico('zoom-in') + 'Phóng to sơ đồ</button>'; }
+  function logBox() { return '<section class="sim-logbox" id="sim-log" aria-labelledby="sim-log-t"><h3 id="sim-log-t">Nhật ký sự kiện</h3><ol class="sim-log" data-sim="log"></ol></section>'; }
+  /** Mục lục trang (thanh trái): chỉ các phần có trong trang này. */
+  function setToc(list) {
+    if (!root.FSToc) return;
+    root.FSToc.set(list.filter(function (t) { return document.getElementById(t.id); }));
+  }
 
   function build() {
     var sc = sv.sc, P = sv.P, m = P.method, toy = sv.mode === 'toy';
     var html = headHtml(sc, 'Mô phỏng ánh xạ · ' + (m === 'PDH-BIT' ? 'PDH chèn bit' : m), sc.name || sc.id, sc.summary || METHOD_HINT[m] || '') +
-      pickerHtml() + modeBar(P) + diffHtml(sc) +
-      (P.errors.length ? '<div class="alert alert--warn">' + P.errors.map(esc).join('<br>') + '</div>' : '') +
-      controlsHtml(P, toy);
+      pickerHtml() +
+      (P.errors.length ? '<div class="alert alert--warn">' + ico('triangle-alert') + ' ' + P.errors.map(esc).join('<br>') + '</div>' : '');
+    // ≥ 1100 px: [sơ đồ | điều khiển + nhật ký + bộ đếm]; hẹp: điều khiển → sơ đồ → nhật ký → bộ đếm (CSS order)
+    html += '<div class="page-grid sim-duo">';
     if (toy) {
-      html += '<section class="card sim-card sim-stagecard" aria-labelledby="sim-stage-t"><div class="section-title"><h2 id="sim-stage-t">Băng chuyền → bộ đệm → khung</h2><span class="muted" data-sim="gridcap"></span></div>' +
+      html += '<section class="card sim-card sim-stagecard sim-main" id="sim-stage" aria-labelledby="sim-stage-t"><div class="section-title"><h2 id="sim-stage-t">Băng chuyền → bộ đệm → khung</h2><span class="muted" data-sim="gridcap"></span></div>' +
         '<div class="sim-stagewrap"><div class="sim-stage"><canvas class="sim-stagecv" data-sim="stage" role="img" aria-label="Hoạt ảnh: client vào bộ đệm rồi lấp khung server"></canvas>' +
-        '<p class="sim-caption" data-sim="caption" aria-live="polite"></p>' + (m === 'GMP' ? '<p class="sim-sd" data-sim="sd"></p>' : '') + '</div>' +
-        '<div class="sim-logbox"><h3>Nhật ký sự kiện</h3><ol class="sim-log" data-sim="log"></ol></div></div>' +
+        '<p class="sim-caption" data-sim="caption" aria-live="polite"></p>' + (m === 'GMP' ? '<p class="sim-sd" data-sim="sd"></p>' : '') + '</div></div>' +
         '<ul class="sim-legend" data-sim="legend"></ul></section>';
     } else {
-      html += '<section class="card sim-card sim-gridcard" aria-labelledby="sim-grid-t"><div class="section-title"><h2 id="sim-grid-t">Vùng tải một khung server</h2><span class="muted" data-sim="gridcap"></span></div>' +
+      html += '<section class="card sim-card sim-gridcard sim-main" id="sim-grid" aria-labelledby="sim-grid-t"><div class="section-title"><h2 id="sim-grid-t">Vùng tải một khung server</h2><span class="muted" data-sim="gridcap"></span></div>' +
         '<div class="sim-gridwrap"><div class="sim-oh" data-sim="oh" aria-label="Overhead điều khiển ánh xạ"></div>' +
         '<div class="sim-canvas-wrap"><canvas class="sim-canvas" data-sim="grid" role="img" aria-label="Lưới vùng tải thu nhỏ"></canvas>' +
         '<div class="sim-axis muted" data-sim="axis"></div></div></div>' +
@@ -1086,16 +1112,17 @@
         '<input type="range" min="0" max="1000" step="1" value="' + Math.round(sv.zoom * 1000) + '" data-sin="zoom" aria-label="Vị trí kính lúp"></div>' +
         '<canvas class="sim-zoom" data-sim="zoom" role="img" aria-label="Phóng to từng ô"></canvas>' +
         '<ul class="sim-legend" data-sim="legend"></ul>' +
-        '<div class="sim-logbox sim-logbox--wide"><h3>Nhật ký sự kiện</h3><ol class="sim-log" data-sim="log"></ol></div>' +
       '</section>';
     }
-    html += loadCardHtml(m);
-    html += ohColsBox(m, !!(P.noJust && P.block66));
-    html += '<section class="card sim-card" aria-labelledby="sim-cnt-t"><div class="section-title"><h2 id="sim-cnt-t">Bộ đếm</h2></div>' +
+    html += '<div class="sim-side">' + controlsHtml(P, toy) + logBox() +
+      '<section class="card sim-card sim-cntcard" id="sim-cnt" aria-labelledby="sim-cnt-t"><div class="section-title"><h2 id="sim-cnt-t">Bộ đếm</h2></div>' +
         '<div class="stats" data-sim="stats"></div>' +
         (m === 'GFP-F' ? '' : '<div class="sim-timeline"><span class="muted calc-small" data-sim="tlabel"></span><canvas class="sim-hist" data-sim="hist" role="img" aria-label="Dòng thời gian các khung gần nhất"></canvas></div>') +
-      '</section>' +
-      '<section class="card sim-card" aria-labelledby="sim-steps-t"><div class="section-title"><h2 id="sim-steps-t">Từng bước (theo chuẩn)</h2></div>' +
+      '</section></div></div>';
+    html += loadCardHtml(m);
+    html += diffHtml(sc);
+    html += ohColsBox(m, !!(P.noJust && P.block66));
+    html += '<section class="card sim-card" id="sim-steps" aria-labelledby="sim-steps-t"><div class="section-title"><h2 id="sim-steps-t">Từng bước (theo chuẩn)</h2></div>' +
         (sc.steps && sc.steps.length ? '<ol class="sim-steps">' + sc.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>' : '<p class="muted">' + esc(hintOf(P)) + '</p>') +
         (sc.note ? '<p class="note calc-note">' + esc(sc.note) + '</p>' : '') +
       '</section>';
@@ -1104,6 +1131,9 @@
     renderDetail(sv.realP);
     if (window.FSHelp) FSHelp.set('sim', 'Cách đọc', guideHtml(m, toy));
     updatePpmFx();
+    setToc([{ id: toy ? 'sim-stage' : 'sim-grid', label: toy ? 'Băng chuyền → khung' : 'Vùng tải khung server' }, { id: 'sim-ctl', label: 'Điều khiển' },
+      { id: 'sim-log', label: 'Nhật ký sự kiện' }, { id: 'sim-cnt', label: 'Bộ đếm' }, { id: 'sim-load', label: 'Tải từng khung' },
+      { id: 'sim-diff', label: pairOf(sc) ? 'AMP khác BMP ở đâu' : 'Đặc điểm ' + m }, { id: 'sim-ohc', label: 'Cột 15–16 (OPU OH)' }, { id: 'sim-steps', label: 'Từng bước theo chuẩn' }]);
   }
 
   /**
@@ -1113,7 +1143,7 @@
   function loadCardHtml(m) {
     if (m !== 'GFP-F' && m !== 'IMP') return '';
     var gfp = m === 'GFP-F';
-    return '<section class="card sim-card sim-loadcard" aria-labelledby="sim-load-t"><div class="section-title"><h2 id="sim-load-t">' + (gfp ? 'Tải của từng khung server' : 'Tải khối của từng khung server') + '</h2>' +
+    return '<section class="card sim-card sim-loadcard" id="sim-load" aria-labelledby="sim-load-t"><div class="section-title"><h2 id="sim-load-t">' + (gfp ? 'Tải của từng khung server' : 'Tải khối của từng khung server') + '</h2>' +
       '<label class="sim-field sim-avgn"><span>Trung bình trên</span><select data-sin="avgN">' + [8, 32, 128].map(function (v) {
         return '<option value="' + v + '"' + (sv.st.avgN === v ? ' selected' : '') + '>' + v + ' khung gần nhất</option>'; }).join('') + '</select></label></div>' +
       '<div class="stats sim-meter" data-sim="meterv" aria-live="off"></div>' +
@@ -1136,7 +1166,7 @@
       { k: 'ODU', a: 'Ghép ODU (ODTU)', t: 'Cột 15–16 là TSOH: mang JC1–JC6 của từng TS (khe nhánh) theo GMP/AMP của ODTU, lặp theo MFAS.' }
     ];
     var cur = p66 ? 'BMP66' : m === 'AMP' || m === 'BMP' ? 'AMP BMP' : m === 'GMP' ? 'GMP' : m === 'GFP-F' ? 'GFP-F' : '';
-    return '<section class="card sim-card sim-ohcols" aria-labelledby="sim-ohc-t"><div class="section-title"><h2 id="sim-ohc-t">Cột 15–16 (OPU OH) tuỳ kiểu ánh xạ</h2></div>' +
+    return '<section class="card sim-card sim-ohcols" id="sim-ohc" aria-labelledby="sim-ohc-t"><div class="section-title"><h2 id="sim-ohc-t">Cột 15–16 (OPU OH) tuỳ kiểu ánh xạ</h2></div>' +
       '<p class="muted calc-small">Cùng vị trí cột 15–16 nhưng ý nghĩa ô đổi theo cách ánh xạ — vì vậy khung OTU2 (vẽ theo AMP) và mô phỏng GMP trông khác nhau mà đều đúng.</p>' +
       '<div class="tbl-wrap"><table class="values"><thead><tr><th>Kiểu ánh xạ</th><th>Nội dung cột 15–16</th></tr></thead><tbody>' +
       rows.map(function (r) { return '<tr' + (r.k === cur ? ' class="sim-ohcur" aria-current="true"' : '') + '><td><b>' + esc(r.a) + '</b></td><td>' + esc(r.t) + '</td></tr>'; }).join('') +
@@ -1147,11 +1177,11 @@
     var set = compareSet();
     var html = headHtml(null, 'Mô phỏng ánh xạ · So sánh', 'So sánh AMP · BMP · GMP', 'Ba bộ ghép chạy song song với CÙNG một độ lệch clock client, cùng khung đồ chơi 4 × 16 byte, để thấy mỗi cách xử lý lệch tốc độ khác nhau thế nào.') +
       pickerHtml() +
-      '<section class="card sim-card" data-zoomctl><div class="section-title"><h2>Điều khiển chung</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
+      '<section class="card sim-card sim-ctlcard sim-ctlcard--row" id="sim-cmp-ctl" data-zoomctl aria-labelledby="sim-cmp-ctl-t"><div class="section-title"><h2 id="sim-cmp-ctl-t">Điều khiển chung</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
         '<div class="sim-controls">' + runButtons() + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, cả ba)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
         '<p class="muted calc-small">Đồng hồ server giữ danh định. Mỗi làn phóng đại ppm theo kích thước khung thật của nó (ghi ở đầu làn) nên số lần bù mỗi khung giống thực tế. ' +
         'G.709 không ánh xạ STM-16 vào OPU1 bằng GMP, nên làn GMP dùng kịch bản GMP từ 1 byte còn đủ chỗ trống cho lệch ppm' + (set[2] ? ' (' + esc(set[2].name) + ')' : '') + '.</p></section>' +
-      '<div class="sim-cmpwrap"><div class="sim-cmp">' + set.map(function (sc, i) {
+      '<div class="sim-cmpwrap" id="sim-lanes"><div class="sim-cmp">' + set.map(function (sc, i) {
         return '<section class="card sim-lane" aria-label="' + esc(sc.name) + '"><div class="sim-lane-h"><b>' + esc(methodOf(sc)) + '</b> <a href="#sim/' + esc(sc.id) + '">' + esc(sc.name) + '</a></div>' +
           '<p class="muted calc-small" data-lane-sc="' + i + '"></p>' +
           '<canvas class="sim-stagecv" data-lane-cv="' + i + '" role="img" aria-label="Hoạt ảnh ' + esc(methodOf(sc)) + '"></canvas>' +
@@ -1165,6 +1195,7 @@
     if (window.FSHelp) FSHelp.set('sim', 'Cách đọc',
       '<p><b>Nhìn vào đâu.</b> Kéo thanh ppm rồi so ba thanh bộ đệm: <b>AMP</b> để bộ đệm trôi tới ngưỡng rồi bù đúng 1 byte qua NJO/PJO (JC đổi); ' +
       '<b>BMP</b> lấy đồng hồ server từ client nên bộ đệm đứng yên, JC luôn 00; <b>GMP</b> mỗi khung báo Cm và rải ô chèn đều — bù mịn từng khung, bộ đệm gần như không đổi.</p>');
+    setToc([{ id: 'sim-cmp-ctl', label: 'Điều khiển chung' }, { id: 'sim-lanes', label: 'Ba làn AMP · BMP · GMP' }, { id: 'sim-ohc', label: 'Cột 15–16 (OPU OH)' }]);
   }
 
   function updatePpmFx() {
@@ -1177,7 +1208,7 @@
   /** Panel bên phải: ý nghĩa phương pháp + bảng JC / công thức GMP / tham số GFP / IMP (luôn theo số liệu chuẩn). */
   function renderDetail(P) {
     var sc = P.sc, m = P.method, h = '';
-    h += '<div class="detail-card"><span class="eyebrow">Mô phỏng ánh xạ</span><h2>' + esc(m === 'PDH-BIT' ? 'Chèn bit PDH' : m) + '</h2><p>' + esc(hintOf(P)) + '</p>';
+    h += '<div class="detail-card"><span class="eyebrow">Mô phỏng ánh xạ</span><h2>' + esc(m === 'PDH-BIT' ? 'Chèn bit PDH' : m) + '</h2><p>' + esc(hintOf(P)) + '</p>' + relatedHtml(sc);
     if (P.noJust) h += '<p class="opu-note"><b>Không có JC.</b> G.709 §17.13: bộ ánh xạ "không sinh tín hiệu điều khiển chèn" — nên mô phỏng không có hộp JC/NJO/PJO và không có bảng JC.</p>';
     if (P.just && P.just.table.length) {
       h += '<h3>Bảng JC</h3><div class="tbl-wrap"><table class="values"><thead><tr><th>JC</th><th>NJO</th><th>PJO</th><th>Ý nghĩa</th></tr></thead><tbody>' +
@@ -1965,7 +1996,7 @@
         stat((m === 'PDH-BIT' ? 'Cj' : 'JC') + ' khung này', '<code>' + esc(res.jc || '–') + '</code>', esc(res.entry && res.entry.meaning || '')) +
         stat('Chèn dương / âm', esc(S.plus) + ' / ' + esc(S.minus), 'tổng từ khi chạy') +
         stat('Lệch tích luỹ', (dev > 0 ? '+' : '') + esc(n(dev, 0)) + ' ' + u, 'so với ' + esc(n(P.n0, 0)) + ' × ' + S.k + ' khung') +
-        stat('Bộ đệm', esc(n(res.lvl1, 2)) + ' ' + u, res.outOfRange ? '<span class="vcg-bad">vượt khả năng bù!</span>' : P.locked ? 'đứng yên (BMP)' : 'ngưỡng ' + esc(n(res.lo, 0)) + ' … ' + esc(n(res.hi, 0)));
+        stat('Bộ đệm', esc(n(res.lvl1, 2)) + ' ' + u, res.outOfRange ? '<span class="vcg-bad">' + ico('triangle-alert', { size: 14 }) + ' vượt khả năng bù!</span>' : P.locked ? 'đứng yên (BMP)' : 'ngưỡng ' + esc(n(res.lo, 0)) + ' … ' + esc(n(res.hi, 0)));
     } else if (m === 'GMP') {
       var rg = gmpRange(P);
       h += stat('Cm áp cho ' + (P.mf > 1 ? 'đa khung' : 'khung') + ' này', esc(n(res.cm, 0)) + (res.change ? ' <small>(' + (res.change > 0 ? '+' : '−') + Math.abs(res.change) + ')</small>' : ''), 'JC khung trước đã báo · danh định ' + esc(n(P.cmNom, 3)) + ' · dải ' + esc(n(rg.min, 0)) + '…' + esc(n(rg.max, 0))) +
@@ -2045,7 +2076,7 @@
     var c = countTypes(cells), u = unitName(sv.P), m = sv.P.method;
     var extra = toy ? (isJust(m) && !sv.P.noJust || m === 'GMP' ? '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA]) + '"></span><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA2]) + '"></span> hai sắc xanh đổi mỗi 4 ' + u + ' client (số nhỏ = thứ tự ' + u + ') — để thấy dòng chảy từ băng chuyền vào khung</li>' :
       m === 'GFP-F' || m === 'IMP' ? '<li class="sim-legnote">' + sv.colors.f.map(function (x) { return '<span class="swatch sim-sw" style="background:' + esc(x) + '"></span>'; }).join('') + ' mỗi ' + (m === 'IMP' ? 'gói (Pn)' : 'khung Ethernet (#n)') + ' một màu, viền đậm bao quanh</li>' : '') : '';
-    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? (function (f) { return ' — khung thật có ' + f.cols + ' cột × ' + f.rows + ' hàng = <b>' + f.bytes + ' byte</b> FS; khung đồ chơi gộp thành 1 cột ' + f.rows + ' ô, mỗi ô FS×' + f.cols + ' đại diện ' + f.cols + ' byte thật'; })(fsInfo(sv.sc)) :' <button type="button" class="btn-ghost" data-sact="zoomfs">Kính lúp tới FS</button>') + '</li>';
+    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? (function (f) { return ' — khung thật có ' + f.cols + ' cột × ' + f.rows + ' hàng = <b>' + f.bytes + ' byte</b> FS; khung đồ chơi gộp thành 1 cột ' + f.rows + ' ô, mỗi ô FS×' + f.cols + ' đại diện ' + f.cols + ' byte thật'; })(fsInfo(sv.sc)) :' <button type="button" class="btn btn--sm" data-sact="zoomfs" title="Đặt kính lúp lên cột fixed stuff đầu tiên">' + ico('locate-fixed', { size: 14 }) + 'Kính lúp tới FS</button>') + '</li>';
     if (sv.P.block66) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors.text) + '"></span> vạch + dải trên cùng = đầu khối 66B (2 bit sync header)</li>';
     $('#view-sim [data-sim="legend"]').innerHTML = TYPE_INFO.map(function (t, i) {
       if (!c[i] && !legendAlways(i)) return '';
@@ -2095,7 +2126,7 @@
       requestDraw();
     } else sv.anim.playing = false;
     var b = $('#view-sim [data-sact="run"]');
-    if (b) { b.textContent = sv.running ? '⏸ Dừng' : '▶ Chạy'; b.setAttribute('aria-pressed', String(sv.running)); b.classList.toggle('is-on', sv.running); }
+    if (b) { b.innerHTML = runLabel(sv.running); b.setAttribute('aria-pressed', String(sv.running)); b.classList.toggle('is-on', sv.running); }
   }
   function stopAll() {
     sv.running = false;
@@ -2160,6 +2191,7 @@
     if (k === 'fps') { sv.st.fps = +el.value; sSet(); if (sv.timer) setRunning(true); return; }
     if (k === 'dur') { var p0 = sv.anim.p; sv.st.dur = +el.value; sSet(); if (sv.anim.playing) sv.anim.t0 = now() - p0 * sv.st.dur; return; }
     if (k === 'zoom') { sv.zoom = +el.value / 1000; paintReal(); return; }
+    if (k === 'pick') { if (e.type === 'change' && el.value) location.hash = '#sim/' + el.value; return; }
     if (k === 'cmpPpm') { sv.st.cmpPpm = +el.value; var oc = $('#view-sim [data-sval="cmpPpm"]'); if (oc) oc.textContent = fmtSigned(k, sv.st.cmpPpm); sSet(); return; }
     var p = params();
     if (k === 'avgN') { sv.st.avgN = +el.value; sSet(); renderLoad(lastRes()); drawHist(); return; }
@@ -2202,7 +2234,7 @@
     ov.className = 'sim-zoomov' + (sv.page === 'compare' ? ' sim-zoomov--cmp' : '');
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Mô phỏng phóng to');
     ov.innerHTML = '<div class="sim-zoombar"><b>' + esc(sv.sc ? sv.sc.name || sv.sc.id : 'So sánh AMP · BMP · GMP') + '</b><span class="muted">Esc để thu nhỏ</span>' +
-      '<button type="button" class="btn-ghost sim-zoomclose" data-sact="unzoom">✕ Thu nhỏ</button></div>' +
+      '<button type="button" class="btn sim-zoomclose" data-sact="unzoom" title="Thu nhỏ về trang (Esc)">' + ico('x') + 'Thu nhỏ</button></div>' +
       '<div class="sim-zoombody"><div class="sim-zoommain"></div><div class="sim-zoomside"></div></div>';
     v.appendChild(ov);
     sv.ov = ov; sv.moved = [];

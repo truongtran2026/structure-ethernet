@@ -24,6 +24,8 @@
   var tv = { active: false, frame: null, fm: null, state: null, hl: null, focusId: null };
 
   function T() { return window.TransViz; }
+  /** Icon Lucide (js/icons.js); '' nếu chưa nạp → nơi gọi tự có chữ dự phòng. */
+  function ic(name, o) { return window.FSIcon ? window.FSIcon(name, o) : ''; }
   function $(sel, el) { return (el || document).querySelector(sel); }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
@@ -128,18 +130,26 @@
     view.innerHTML =
       '<section class="stack-head">' + renderHead() + '</section>' +
       opuNoteHtml(tv.frame) +
-      '<section class="card tg-card" aria-label="Lưới ' + unitWord() + '">' +
-        '<div class="section-title"><h2>Lưới ' + unitWord() + (tv.state.mf != null ? ' · khung ' + tv.state.mf : '') + '</h2><span class="muted" id="tg-hint"></span></div>' +
+      // lưới ngay sau đầu trang; điều khiển lưới gom một hàng ở đầu khối
+      '<section class="panel tg-card" id="t-grid" tabindex="-1" aria-labelledby="tg-title">' +
+        '<div class="panel-head"><h2 id="tg-title">Lưới ' + unitWord() + (tv.state.mf != null ? ' · khung ' + tv.state.mf : '') + '</h2>' + renderTools() + '</div>' +
+        renderMfBar() +
+        '<p class="hint tg-hint" id="tg-hint"></p>' +
         (cb() > 1 ? '<p class="muted calc-small tg-colbase">Cột đánh số theo khung OTUk (lưới bắt đầu ở cột ' + cb() + ')</p>' : '') +
         '<div class="tg-scroll" id="tg-scroll"></div>' + renderLegend() +
       '</section>' +
-      '<section class="card" aria-labelledby="tt-title">' +
-        '<div class="section-title"><h2 id="tt-title">Cây vùng (region)</h2><span class="muted">▸ bung · ▾ thu gọn · đồng bộ với lưới</span></div>' +
+      '<section class="panel" id="t-tree" tabindex="-1" aria-labelledby="tt-title">' +
+        '<div class="panel-head"><h2 id="tt-title">Cây vùng (region)</h2><span class="hint">bấm mũi tên để bung/thu · đồng bộ với lưới</span></div>' +
         '<div id="ttree" class="tree" role="tree" aria-labelledby="tt-title"></div>' +
       '</section>';
     renderGrid();
     renderTree();
     renderDetail();
+    if (window.FSToc) window.FSToc.set([
+      { id: 't-grid', label: 'Lưới ' + unitWord() },
+      { id: 't-tree', label: 'Cây vùng' },
+      tv.frame.detail || tv.frame.multiframe ? { id: 't-explain', label: 'Giải thích khung' } : null
+    ].filter(Boolean));
   }
 
   /** Chú thích OPU OH (trường `opuNote` của khung) + liên kết tới mô phỏng ánh xạ liên quan (TMAPS có frames chứa khung này, hoặc server = khung). Không có trường → không hiện gì. */
@@ -160,23 +170,40 @@
       '</div><div class="stat-value">' + esc(value) + '</div><div class="stat-sub" title="' + esc(sub || '') + '">' + esc(sub || '') + '</div></div>';
   }
 
+  /** Hàng điều khiển lưới: cấp hiển thị · cỡ ô · nén cột · khôi phục. */
+  function renderTools() {
+    var maxD = tv.fm.maxDepth, lv = [];
+    for (var i = 0; i <= maxD; i++) {
+      var first = i === 0, last = i === maxD && i > 0;
+      lv.push('<button type="button" data-tlevel="' + i + '" aria-pressed="' + (tv.state.level === i) + '" title="' +
+        esc(first ? 'Thu gọn tất cả: chỉ các khu vực lớn' : last ? 'Bung tất cả: tới từng byte/nhóm byte nhỏ nhất' : 'Bung tới cấp ' + (i + 1)) + '">' +
+        (first ? ic('chevrons-down-up', { size: 14 }) + 'Thu' : last ? ic('chevrons-up-down', { size: 14 }) + 'Bung' : 'Cấp ' + (i + 1)) + '</button>');
+    }
+    var zi = zoomIdx(), zName = ZOOMS[zi].label;
+    var comp = compressOn(), forced = tv.fm.cols > MAX_PLAIN_COLS;
+    return '<div class="toolbar tools tg-tools" role="toolbar" aria-label="Điều khiển lưới">' +
+      '<div class="seg" role="group" aria-label="Cấp hiển thị">' + lv.join('') + '</div>' +
+      '<div class="seg" role="group" aria-label="Cỡ ô">' +
+        '<button type="button" data-tzoom="fit" aria-pressed="' + (zi === 0) + '" title="' + esc(ZOOMS[0].hint) + '">' + ic('scan', { size: 14 }) + 'Vừa khung</button>' +
+        '<button type="button" data-tzoom="out" aria-label="Ô nhỏ hơn" title="Ô nhỏ hơn (đang: ' + esc(zName) + ')"' + (zi === 1 ? ' disabled' : '') + '>' + (ic('zoom-out', { size: 14 }) || '−') + '</button>' +
+        '<button type="button" data-tzoom="in" aria-label="Ô lớn hơn" title="Ô lớn hơn (đang: ' + esc(zName) + ')"' + (zi === ZOOMS.length - 1 ? ' disabled' : '') + '>' + (ic('zoom-in', { size: 14 }) || '+') + '</button>' +
+      '</div>' +
+      '<button type="button" class="btn" data-taction="compress" aria-pressed="' + comp + '"' +
+        (forced ? ' disabled title="Lưới quá rộng (' + tv.fm.cols + ' cột) — luôn nén"' : ' title="' + (comp ? 'Đang nén: ' : 'Đang tắt: ') + 'gộp các cột giống nhau ở mọi hàng thành một dải"') + '>' +
+        ic('fold-horizontal', { size: 14 }) + 'Nén cột</button>' +
+      '<button type="button" class="btn-icon" data-taction="reset" aria-label="Khôi phục mặc định" title="Khôi phục mặc định: xoá trạng thái thu gọn/chọn/cỡ ô của khung này">' + (ic('rotate-ccw') || '↺') + '</button>' +
+    '</div>';
+  }
+  function zoomIdx() { for (var i = 0; i < ZOOMS.length; i++) if (ZOOMS[i].id === tv.state.zoom) return i; return 2; }
+  /** −/+ đi qua Nhỏ → Vừa → Lớn; đang "Vừa khung" thì tính như Vừa. */
+  function stepZoom(dir) {
+    var i = zoomIdx(); if (i === 0) i = 2;
+    return ZOOMS[Math.max(1, Math.min(ZOOMS.length - 1, i + dir))].id;
+  }
+
   function renderHead() {
     var f = tv.frame, s = tv.fm.stats, TV = T();
     var fam = (f.family || '').toUpperCase();
-    var maxD = tv.fm.maxDepth;
-    var levels = [];
-    for (var i = 0; i <= maxD; i++) {
-      levels.push({ n: i, label: i === 0 ? 'Thu gọn tất cả' : (i === maxD ? 'Bung tất cả' : 'Cấp ' + (i + 1)),
-        hint: i === 0 ? 'Chỉ các khu vực lớn' : (i === maxD ? 'Tới từng byte/nhóm byte nhỏ nhất' : 'Bung tới cấp ' + (i + 1)) });
-    }
-    var seg = function (items, cur, attr) {
-      return '<div class="seg-group">' + items.map(function (L) {
-        var on = cur === L.n || cur === L.id;
-        return '<button type="button" class="seg-btn' + (on ? ' is-on' : '') + '" ' + attr + '="' + esc(L.n != null ? L.n : L.id) +
-          '" aria-pressed="' + on + '"' + (L.hint ? ' title="' + esc(L.hint) + '"' : '') + '>' + esc(L.label) + '</button>';
-      }).join('') + '</div>';
-    };
-    var comp = compressOn(), forced = tv.fm.cols > MAX_PLAIN_COLS;
     var perSec = 1e6 / f.periodUs;
     return '<div class="head-top"><span class="eyebrow">Truyền dẫn · ' + esc(fam) + (f.category && f.category.toUpperCase() !== fam ? ' · ' + esc(f.category) : '') + '</span>' +
         '<h1 class="stack-title">' + esc(f.name || f.id) + '</h1>' +
@@ -191,18 +218,10 @@
           'Ô có kind khác payload/tributary ở cấp chi tiết nhất') +
         (f.multiframe ? stat('Đa khung', (f.multiframe.frames || '?') + ' khung', f.multiframe.frames ? periodTxt(f.multiframe.frames * f.periodUs) : '', f.multiframe.note) : '') +
       '</div>' +
-      (f.detail || f.multiframe ? '<details class="stack-detail"><summary>Giải thích khung này</summary>' +
+      (f.detail || f.multiframe ? '<details class="stack-detail" id="t-explain"><summary>Giải thích khung này</summary>' +
         (f.detail ? '<p>' + esc(f.detail) + '</p>' : '') +
         (f.multiframe && f.multiframe.note ? '<p><b>Đa khung:</b> ' + esc(f.multiframe.note) + '</p>' : '') +
-        (f.standard ? '<p class="muted">Chuẩn: ' + esc(f.standard) + '</p>' : '') + '</details>' : '') +
-      '<div class="toolbar" role="toolbar" aria-label="Điều khiển lưới">' +
-        '<span class="toolbar-label">Cấp hiển thị</span>' + seg(levels, tv.state.level, 'data-tlevel') +
-        '<span class="toolbar-label">Cỡ ô</span>' + seg(ZOOMS, tv.state.zoom, 'data-tzoom') +
-        '<button type="button" class="btn-ghost' + (comp ? ' is-on' : '') + '" data-taction="compress" aria-pressed="' + comp + '"' +
-          (forced ? ' disabled title="Lưới quá rộng (' + tv.fm.cols + ' cột) — luôn nén"' : ' title="Gộp các cột giống nhau ở mọi hàng thành một dải"') + '>' +
-          (comp ? '☑' : '☐') + ' Nén cột</button>' +
-        '<button type="button" class="btn-ghost" data-taction="reset" title="Xoá trạng thái thu gọn/chọn/cỡ ô của khung này">Khôi phục mặc định</button>' +
-      '</div>' + renderMfBar();
+        (f.standard ? '<p class="muted">Chuẩn: ' + esc(f.standard) + '</p>' : '') + '</details>' : '');
   }
 
   /** Thanh chọn khung trong đa khung (chỉ khi có region perFrame). */
@@ -239,9 +258,9 @@
     var prev = cur == null ? N - 1 : (cur + N - 1) % N, next = cur == null ? 0 : (cur + 1) % N;
     return '<div class="toolbar mf-bar mf-compact" role="toolbar" aria-label="Khung trong đa khung">' +
       '<span class="toolbar-label">Khung trong đa khung (' + N + ')</span><div class="seg-group">' + allBtn +
-        '<button type="button" class="seg-btn" data-tmf="' + prev + '" title="Khung trước" aria-label="Khung trước">‹</button>' +
+        '<button type="button" class="seg-btn" data-tmf="' + prev + '" title="Khung trước" aria-label="Khung trước">' + (ic('chevron-left', { size: 14 }) || '‹') + '</button>' +
         '<label class="mf-num"><span class="sr-only">Số khung</span><input type="number" min="0" max="' + (N - 1) + '" step="1" data-tmfnum value="' + (cur == null ? '' : cur) + '" placeholder="0–' + (N - 1) + '"></label>' +
-        '<button type="button" class="seg-btn" data-tmf="' + next + '" title="Khung sau" aria-label="Khung sau">›</button></div>' +
+        '<button type="button" class="seg-btn" data-tmf="' + next + '" title="Khung sau" aria-label="Khung sau">' + (ic('chevron-right', { size: 14 }) || '›') + '</button></div>' +
       (groups.length ? '<label class="mf-jump"><span class="sr-only">Khung có nghĩa riêng</span><select data-tmfsel title="Các nhóm khung có nghĩa riêng (⟳)">' +
         '<option value="">Khung có nghĩa riêng…</option>' + groups.map(function (g) {
           return '<option value="' + g.first + '"' + (g.has ? ' selected' : '') + '>' + esc(g.label) + '</option>';
@@ -316,7 +335,7 @@
             : ' (' + (d.c1 - d.c0 + 1) + ' cột giống nhau)') + ' — bấm để bung">' +
           cn(d.c0) + '–' + cn(d.c1) + '</button>';
       } else if (d.runStart != null && d.runStart === d.c0 && comp) {
-        ruler += '<button type="button" class="tg-rc tg-rc--fold" style="grid-row:1;grid-column:' + col + '" data-tunband="' + d.c0 + '" title="Nén lại dải bắt đầu ở cột ' + cn(d.c0) + '">⊟</button>';
+        ruler += '<button type="button" class="tg-rc tg-rc--fold" style="grid-row:1;grid-column:' + col + '" data-tunband="' + d.c0 + '" title="Nén lại dải bắt đầu ở cột ' + cn(d.c0) + '" aria-label="Nén lại dải từ cột ' + cn(d.c0) + '">' + (ic('fold-horizontal', { size: 12 }) || '⊟') + '</button>';
       } else if (cn(d.c0) % every === 0 || d.c0 === 0) {
         ruler += '<span class="tg-rc" style="grid-row:1;grid-column:' + col + '">' + cn(d.c0) + '</span>';
       }
@@ -344,7 +363,7 @@
       return '<button type="button" class="tp ' + kindCls(node) + (collapsed ? ' is-collapsed' : '') + (pf ? ' has-pf' : '') + (bandIn ? ' has-band' : '') + (wpx > 360 ? ' is-wide' : '') +
         (tv.state.selected === node.id ? ' is-sel' : '') + '" style="grid-row:' + (p.r + 2) + ' / span ' + p.h + ';grid-column:' + (p.dc + 2) + ' / span ' + p.w + '"' +
         ' data-rg="' + esc(node.id) + '" data-anc="' + esc(anc) + '"' + (collapsed ? ' data-texpand="1"' : '') + ' title="' + esc(tip) + '" tabindex="-1">' +
-        (fitsH || fitsV ? '<span class="tp-l' + (fitsV ? ' is-vert' : '') + '" title="' + esc(label) + '">' + (collapsed && fitsH && wpx > (label.length + 2) * 7.2 + 16 ? '⊞ ' : '') + esc(label) + '</span>' : '') +
+        (fitsH || fitsV ? '<span class="tp-l' + (fitsV ? ' is-vert' : '') + '" title="' + esc(label) + '">' + (collapsed && fitsH && wpx > (label.length + 2) * 7.2 + 16 ? (ic('plus', { size: 11, cls: 'tp-plus' }) || '+ ') : '') + esc(label) + '</span>' : '') +
         '</button>';
     }).join('');
 
@@ -355,7 +374,7 @@
       var bands = dcols.filter(function (d) { return d.band; }).length;
       var hasPtr = fm.list.some(function (x) { return x.kind === 'pointer'; });
       hint.textContent = fm.rows + ' hàng × ' + fm.cols + (blockMode() ? ' ' + unitWord() : bitMode() ? ' bit' : ' cột') + (bands ? ' · ' + bands + ' dải cột đang nén (bấm số cột ở thước để bung)' : '') +
-        ' · bấm khối ⊞ để bung' + (hasPtr ? ' · VC trong lưới vẽ ở vị trí cố định để dễ học (thực tế trôi theo con trỏ)' : '');
+        ' · bấm khối có dấu + để bung' + (hasPtr ? ' · VC trong lưới vẽ ở vị trí cố định để dễ học (thực tế trôi theo con trỏ)' : '');
     }
     applyHl();
   }
@@ -380,7 +399,7 @@
     return '<div class="node tnode' + (open ? ' is-open' : '') + '">' +
       '<div class="row row--treg' + (sel ? ' is-sel' : '') + '" role="treeitem" aria-level="' + level + '"' + (canOpen ? ' aria-expanded="' + open + '"' : '') +
         ' aria-selected="' + sel + '" tabindex="-1" data-trg="' + esc(x.id) + '">' +
-        (canOpen ? '<button type="button" class="caret" data-taction="toggle" tabindex="-1" aria-hidden="true">' + (open ? '▾' : '▸') + '</button>'
+        (canOpen ? '<button type="button" class="caret" data-taction="toggle" tabindex="-1" aria-hidden="true" title="' + (open ? 'Thu gọn' : 'Bung') + '">' + (ic('chevron-right', { size: 14 }) || (open ? '▾' : '▸')) + '</button>'
           : '<span class="caret caret--none" aria-hidden="true"></span>') +
         '<span class="swatch ' + kindCls(x) + '" aria-hidden="true"></span>' +
         '<span class="row-name"><span class="nm">' + esc(eff(x).abbr) + '</span>' +
@@ -412,8 +431,8 @@
     return '<ol>' +
       '<li>Mỗi ô của lưới là một ' + unitWord() + '; màu theo loại (đồng bộ, SOH, con trỏ, POH, tải tin…).</li>' +
       (T().perFrameCount(tv.fm) ? '<li>Khung có <b>đa khung</b>: chọn “Khung 0 … ' + (T().perFrameCount(tv.fm) - 1) + '” để xem nghĩa riêng của các ô đánh dấu ⟳ ở từng khung.</li>' : '') +
-      '<li><b>Cấp hiển thị</b>: thu gọn thành vài khối lớn hoặc bung tới từng byte (khung PDH E2–E4: từng bit); bấm khối ⊞ để bung riêng khối đó.</li>' +
-      '<li>Khung rộng được <b>nén cột</b>: các cột giống hệt nhau gộp thành một dải; bấm số cột ở thước để bung.</li>' +
+      '<li><b>Cấp hiển thị</b>: thu gọn thành vài khối lớn hoặc bung tới từng byte (khung PDH E2–E4: từng bit); bấm khối có dấu + để bung riêng khối đó.</li>' +
+      '<li>Khung rộng được <b>nén cột</b> (nút “Nén cột” sáng = đang nén): các cột giống hệt nhau gộp thành một dải; bấm số cột ở thước để bung.</li>' +
       '<li>Rê chuột lên một nhánh ghép xen (TUG/TU) để thấy mọi cột của nó sáng lên.</li>' +
       '<li>Chọn một khối hoặc một dòng ở cây để xem vị trí, số ' + unitWord() + ', tốc độ riêng và cấu trúc bit.</li></ol>';
   }
@@ -431,7 +450,7 @@
         u ? ['Đơn vị ghép', esc(u.name) + (u.summary ? ' — ' + esc(u.summary) : '')] : null,
         f.standard && !inHead ? ['Chuẩn', esc(f.standard)] : null
       ]) +
-      (labs.length ? '<p>' + labs.map(function (l) { return '<a class="btn-ghost btn-link" href="#lab/' + esc(l.id) + '">⚗ Mở “' + esc(l.name) + '”</a>'; }).join(' ') + '</p>' : '');
+      (labs.length ? '<p>' + labs.map(function (l) { return '<a class="btn btn--sm r2t-link" href="#lab/' + esc(l.id) + '">' + ic('boxes', { size: 14 }) + 'Mở lab “' + esc(l.name) + '”</a>'; }).join(' ') + '</p>' : '');
   }
 
   function detailRegion(x) {
@@ -561,14 +580,17 @@
       var v = b.getAttribute('data-tmf');
       tv.state.mf = v === 'all' ? null : +v; save(); render(); return;
     }
-    if ((b = t.closest('[data-tzoom]'))) { tv.state.zoom = b.getAttribute('data-tzoom'); save(); render(); return; }
+    if ((b = t.closest('[data-tzoom]'))) {
+      var z = b.getAttribute('data-tzoom');
+      tv.state.zoom = z === 'out' ? stepZoom(-1) : z === 'in' ? stepZoom(1) : z; save(); render(); return;
+    }
     if ((b = t.closest('[data-taction="compress"]'))) { tv.state.compress = !compressOn(); tv.state.bands = {}; save(); render(); return; }
     if ((b = t.closest('[data-taction="reset"]'))) { tv.state = defaultState(); save(); render(); return; }
     if ((b = t.closest('[data-tband]'))) {
       var c0 = +b.getAttribute('data-tband');
       var m = /(\d+)–(\d+)/.exec(b.textContent || '');
       if (m && +m[2] - +m[1] + 1 > MAX_BAND_EXPAND) {
-        document.getElementById('tg-hint').textContent = 'Dải ' + m[0] + ' quá rộng để trải từng cột — hãy bung region (khối ⊞) hoặc chọn cấp chi tiết hơn.';
+        document.getElementById('tg-hint').textContent = 'Dải ' + m[0] + ' quá rộng để trải từng cột — hãy bung region (khối có dấu +) hoặc chọn cấp chi tiết hơn.';
         return;
       }
       tv.state.bands[c0] = true; save(); renderGrid(); return;
