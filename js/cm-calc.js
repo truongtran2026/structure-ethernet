@@ -175,7 +175,7 @@
       kv('Vào bộ ánh xạ', esc(rate(p.mappedKbps))) +
       kv('Dung sai client', '±' + esc(n(c.ppm)) + ' ppm') +
       kv('Server', esc(sv.name) + (sv.opuKbps ? ' ' + esc(rate(sv.opuKbps)) : '') + (sv.oduName ? ' trong ' + esc(sv.oduName) + ' ' + esc(rate(sv.oduKbps)) : '') + (sv.tribKbps ? ', tải nhánh ' + esc(rate(sv.tribKbps)) : '') + ', dung sai ±' + esc(n(sv.ppm)) + ' ppm' + (p.method === 'BMP' ? ' (bám client)' : '')) +
-      kv('Chu kỳ tính', esc(p.period.label || '') + ' = ' + esc(n(p.period.bits, 0)) + ' bit ở ' + esc(rate(p.period.kbps))) +
+      kv('Chu kỳ tính', esc(p.period.label || '') + ' = ' + esc(periodF(p)) + ' ở ' + esc(rate(p.period.kbps))) +
       kv('Cách ánh xạ', esc(p.method) + (g ? ' — m = ' + esc(n(g.m, 0)) + ' bit (từ ' + esc(g.word || '') + '), P = ' + esc(n(g.P, 0)) + ' vị trí' + (g.n ? ', n = ' + esc(n(g.n, 0)) : '') : '') +
         (am ? ' — ' + esc(n(am.nominalBytes, 0)) + ' byte tải danh định/kỳ' + (p.method === 'AMP' && am.minBytes != null ? ' (khả năng ' + esc(n(am.minBytes, 0)) + '…' + esc(n(am.maxBytes, 0)) + ' nhờ byte bù)' : '') : '')) +
       kv('Bù', am && am.justNote ? esc(am.justNote) : '') +
@@ -198,6 +198,26 @@
       (formula ? '<p class="cm-f"><code>' + esc(formula) + '</code></p>' : '') + '</li>';
   }
 
+  /** Bit một chu kỳ tách thành: khung ODUk 4 × 3824 × 8 (cả OH, không FEC) × số khung của đa khung. null nếu số không khớp. */
+  var FRAME_BITS = 4 * 3824 * 8;
+  function periodParts(p) {
+    var N = p.period.frames || 1;
+    return p.period.bits === N * FRAME_BITS ? { N: N, odu: p.server.oduName || 'ODU' } : null;
+  }
+  function periodSay(p) {
+    var q = periodParts(p);
+    if (!q) return 'Một chu kỳ có ' + esc(n(p.period.bits, 0)) + ' bit server';
+    var one = '1 khung ' + esc(q.odu) + ' = 4 hàng × 3 824 cột × 8 bit = <b>' + esc(n(FRAME_BITS, 0)) + ' bit</b> (tính cả overhead, không gồm FEC của OTU)';
+    if (q.N === 1) return one + '. Mỗi khung tự mang thông tin bù của nó (' + (p.method === 'GMP' ? 'Cm' : 'JC') + ') nên chu kỳ = 1 khung = ' + esc(n(p.period.bits, 0)) + ' bit';
+    return one + '. OPU chia thành ' + q.N + ' TS; overhead của mỗi TS (TSOH, có JC mang Cm) chỉ nằm ở 1 trong ' + q.N +
+      ' khung (theo MFAS), nên Cm báo một lần cho cả đa khung ' + q.N + ' khung: ' + q.N + ' × ' + esc(n(FRAME_BITS, 0)) +
+      ' = <b>' + esc(n(p.period.bits, 0)) + ' bit</b>. Số ' + q.N + ' là số TS của cả OPU, không phải số TS kịch bản này chiếm';
+  }
+  function periodF(p) {
+    var q = periodParts(p);
+    return q ? (q.N > 1 ? q.N + ' × ' : '') + '4 × 3 824 × 8 = ' + n(p.period.bits, 0) + ' bit' : n(p.period.bits, 0) + ' bit';
+  }
+
   function stepsHtml(p, r) {
     var gmp = p.method === 'GMP', bmp = p.method === 'BMP', t = p.transcode, srvN = p.server.oduName || p.server.name;
     var unit = gmp ? (p.gmp.m === 8 ? 'byte' : 'từ ' + p.gmp.word) : 'byte';
@@ -212,8 +232,8 @@
         esc(srvN) + ' danh định ' + esc(n(p.period.kbps * 1000, 0)) + ' bit/s → thực tế <b>' + esc(n(r.serverBps, 0)) + ' bit/s</b>.',
       'f_server = ' + n(p.period.kbps * 1000, 0) + ' × (1 ' + (r.ppmS < 0 ? '−' : '+') + ' ' + n(Math.abs(r.ppmS)) + '·10⁻⁶) = ' + n(r.serverBps, 0) + ' bit/s'));
     h.push(step(3, 'Chu kỳ ' + (p.period.label || 'khung'),
-      'Một chu kỳ có ' + esc(n(p.period.bits, 0)) + ' bit server nên kéo dài <b>≈ ' + esc(n(r.T * 1e6, 6)) + ' µs</b> (≈ ' + esc(n(r.framesPerSec, 1)) + ' chu kỳ/s).',
-      'T = ' + n(p.period.bits, 0) + ' / f_server = ' + n(r.T * 1e6, 6) + ' µs'));
+      periodSay(p) + '. Chu kỳ kéo dài <b>≈ ' + esc(n(r.T * 1e6, 6)) + ' µs</b> (≈ ' + esc(n(r.framesPerSec, 1)) + ' chu kỳ/s).',
+      'bit/chu kỳ = ' + periodF(p) + ';  T = ' + n(p.period.bits, 0) + ' / f_server = ' + n(r.T * 1e6, 6) + ' µs'));
     h.push(step(4, 'Client gửi tới bao nhiêu trong một chu kỳ',
       'Trong T, client gửi ' + esc(n(r.bitsPer, 1)) + ' bit = <b>' + esc(n(r.bytesPer, 2)) + ' byte</b>' +
         (gmp && p.gmp.m !== 8 ? ' = <b>' + esc(n(r.cm, 3)) + ' từ</b> ' + esc(p.gmp.word) : '') + '.',
