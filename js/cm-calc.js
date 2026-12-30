@@ -192,10 +192,59 @@
     return L0.length ? '<details class="stack-detail"><summary>Số liệu lấy từ đâu</summary><dl class="kv cm-kv">' +
       L0.map(function (x) { return kv(x[0], esc(x[1])); }).join('') + '</dl></details>' : '';
   }
-  /** Một bước: tiêu đề, lời thường, công thức ngắn. */
+  /** Một bước: tiêu đề, lời thường, công thức (chuỗi hoặc mảng dòng — mỗi dòng một phép tính có số). */
   function step(i, title, say, formula) {
+    var F = (Array.isArray(formula) ? formula : [formula]).filter(Boolean);
     return '<li class="cm-step"><h3 class="calc-h3">' + i + '. ' + esc(title) + '</h3><p class="calc-note">' + say + '</p>' +
-      (formula ? '<p class="cm-f"><code>' + esc(formula) + '</code></p>' : '') + '</li>';
+      F.map(function (f) { return '<p class="cm-f"><code>' + esc(f) + '</code></p>'; }).join('') + '</li>';
+  }
+
+  // ---- Giải thích nguồn gốc m, P (GMP) và N (AMP/BMP) từ cấu trúc khung; kiểm chéo với dữ liệu, không khớp → null ----
+  var PAY = 4 * 3808;                                         // vùng tải OPU mỗi khung: 4 hàng × cột 17…3824
+  function srvOpu(p) { return (p.server.oduName || '').replace(/^ODU/, 'OPU') || p.server.name; }
+  /** m: số bit một từ GMP. */
+  function mWhy(p) {
+    var m = p.gmp.m, opu = srvOpu(p);
+    if (/^opuc/.test(p.server.id) && m % 128 === 0) {
+      var t = m / 128;
+      return { say: 'Server là khe 5G của ' + esc(opu) + ': client chiếm <b>' + t + ' TS</b>; mỗi từ GMP lấy 16 byte từ mỗi TS nó chiếm (M = ' + t + ' nhóm 16 byte), nên <b>m = ' + t + ' × 16 × 8 = ' + n(m, 0) + ' bit</b> (' + n(m / 8, 0) + ' byte)',
+        f: 'm = số TS × 16 byte × 8 bit = ' + t + ' × 16 × 8 = ' + n(m, 0) + ' bit' };
+    }
+    if (m % 8) return null;
+    var k = m / 8;
+    if (p.server.tribKbps) return { say: 'Client chiếm <b>' + k + ' TS</b> của ' + esc(opu) + '; mỗi từ GMP gồm 1 byte của mỗi TS đó (M = ' + k + '), nên <b>m = 8 × M = 8 × ' + k + ' = ' + m + ' bit</b> (' + k + ' byte)',
+      f: 'm = 8 bit × M = 8 × ' + k + ' = ' + m + ' bit   (M = số TS client chiếm)' };
+    return { say: 'GMP vào thẳng ' + esc(opu) + ': một từ dài bằng số khe 1,25G của ' + esc(opu) + ' (OPU0 1, OPU1 2, OPU2 8, OPU3 32, OPU4 80), mỗi khe góp 1 byte, nên <b>m = 8 × ' + k + ' = ' + m + ' bit</b> (' + k + ' byte)',
+      f: 'm = 8 bit × số khe 1,25G của ' + opu + ' = 8 × ' + k + ' = ' + m + ' bit' };
+  }
+  /** P: số vị trí (từ) trong một chu kỳ. */
+  function pWhy(p) {
+    var g = p.gmp, P = g.P, N = p.period.frames || 1, opu = srvOpu(p);
+    if (/^opuc/.test(p.server.id)) {
+      var b = P * 16;                                         // byte 1 TS trong đa khung
+      return b === PAY ? { say: 'Một TS 5G trong đa khung ' + N + ' khung có 4 × 3 808 × ' + N + ' / ' + N + ' TS = ' + n(b, 0) + ' byte; mỗi từ lấy 16 byte của TS đó, nên <b>P = ' + n(b, 0) + ' / 16 = ' + n(P, 0) + '</b>',
+        f: 'P = (4 hàng × 3 808 cột × ' + N + ' khung / ' + N + ' TS) / 16 byte = ' + n(b, 0) + ' / 16 = ' + n(P, 0) } : null;
+    }
+    if (p.server.tribKbps) {
+      var C = P / 4;                                          // cột tải thật của OPU mỗi khung (N khung = N TS nên 1 TS nhận đúng 4 × C byte)
+      if (C !== Math.floor(C) || C > 3808) return null;
+      return { say: 'Một TS trong đa khung ' + N + ' khung nhận 4 hàng × ' + n(C, 0) + ' cột' + (C < 3808 ? ' (' + esc(opu) + ' có ' + (3808 - C) + ' cột fixed stuff)' : '') + ' × ' + N + ' khung / ' + N + ' TS = ' + n(P, 0) + ' byte; mỗi từ lấy 1 byte của mỗi TS, nên số từ = số byte một TS: <b>P = ' + n(P, 0) + '</b>',
+        f: 'P = 4 hàng × ' + n(C, 0) + ' cột × ' + N + ' khung / ' + N + ' TS = ' + n(P, 0) + ' từ' };
+    }
+    var k = g.m / 8, fs = g.fsBytes || 0;
+    return P * k === PAY - fs ? { say: 'Vùng tải ' + esc(opu) + ' = 4 hàng × 3 808 cột = 15 232 byte' + (fs ? ' trừ ' + fs + ' byte fixed stuff = ' + n(PAY - fs, 0) : '') + '; chia cho ' + k + ' byte mỗi từ: <b>P = ' + n(P, 0) + '</b>',
+      f: 'P = (4 × 3 808' + (fs ? ' − ' + fs + ' FS' : '') + ') / ' + k + ' byte = ' + n(PAY - fs, 0) + ' / ' + k + ' = ' + n(P, 0) } : null;
+  }
+  /** N: byte tải danh định một chu kỳ (AMP/BMP). */
+  function nWhy(p) {
+    var a = p.amp, N = a.nominalBytes, fs = a.fsBytes || 0, F = p.period.frames || 1, opu = srvOpu(p);
+    if (p.server.tribKbps && F > 1) {
+      var C = 3808 / F;
+      return 4 * C * F === N && C === Math.floor(C) ? { say: esc(opu) + ' chia ' + F + ' TS 2,5G xen kẽ theo cột: một TS nhận 3 808 / ' + F + ' = ' + n(C, 0) + ' cột × 4 hàng = ' + n(4 * C, 0) + ' byte mỗi khung; đa khung ' + F + ' khung → <b>N = ' + n(4 * C, 0) + ' × ' + F + ' = ' + n(N, 0) + ' byte</b>',
+        f: 'N = (3 808 / ' + F + ' TS) cột × 4 hàng × ' + F + ' khung = ' + n(C, 0) + ' × 4 × ' + F + ' = ' + n(N, 0) + ' byte' } : null;
+    }
+    return N === PAY - fs ? { say: 'Vùng tải ' + esc(opu) + ' = 4 hàng × 3 808 cột = 15 232 byte' + (fs ? ' trừ ' + fs + ' byte fixed stuff (cột chèn cố định, không bao giờ mang dữ liệu)' : '') + ' → <b>N = ' + n(N, 0) + ' byte</b> mỗi khung ở tốc độ danh định',
+      f: 'N = 4 × 3 808' + (fs ? ' − ' + fs + ' FS' : '') + ' = ' + n(N, 0) + ' byte' } : null;
   }
 
   /** Bit một chu kỳ tách thành: khung ODUk 4 × 3824 × 8 (cả OH, không FEC) × số khung của đa khung. null nếu số không khớp. */
@@ -221,54 +270,85 @@
   function stepsHtml(p, r) {
     var gmp = p.method === 'GMP', bmp = p.method === 'BMP', t = p.transcode, srvN = p.server.oduName || p.server.name;
     var unit = gmp ? (p.gmp.m === 8 ? 'byte' : 'từ ' + p.gmp.word) : 'byte';
+    var a = Math.abs(r.ppmC), b = Math.abs(r.ppmS), fIn = p.mappedKbps * 1000, fSrv0 = p.period.kbps * 1000, bits = p.period.bits;
+    var ppmF = function (x) { return '(1 ' + (x < 0 ? '−' : '+') + ' ' + n(Math.abs(x)) + '·10⁻⁶)'; };
+    var Tus = n(r.T * 1e6, 6) + ' µs';
     var h = [];
+    // 1. client
     h.push(step(1, 'Tốc độ client thật',
       esc(p.client.name) + ' chạy danh định ' + esc(rate(p.client.lineKbps)) +
-        (t ? '; chuyển mã ' + esc(t.name) + (t.ratio ? ' giữ ' + esc(t.ratio[0] + '/' + t.ratio[1]) : '') + ' → <b>' + esc(rate(p.mappedKbps)) + '</b> vào bộ ánh xạ' : '') +
-        '. Lệch ' + esc(pp(r.ppmC)) + ' nên thực tế là <b>' + esc(n(r.clientBps, 0)) + ' bit/s</b>' + (t ? ' (đường dây ' + esc(n(r.lineBps, 0)) + ' bit/s)' : '') + '.',
-      'f_client = ' + n(p.mappedKbps * 1000, 0) + ' × (1 ' + (r.ppmC < 0 ? '−' : '+') + ' ' + n(Math.abs(r.ppmC)) + '·10⁻⁶) = ' + n(r.clientBps, 0) + ' bit/s'));
+        (t ? '; chuyển mã ' + esc(t.name) + (t.ratio ? ' giữ ' + esc(t.ratio[0] + '/' + t.ratio[1]) + ' số bit' : '') + ' → <b>' + esc(rate(p.mappedKbps)) + '</b> mới là tốc độ đi vào bộ ánh xạ' : ' và đi thẳng vào bộ ánh xạ') +
+        '. Đồng hồ client lệch ' + esc(pp(r.ppmC)) + ' nên nhân với ' + esc(ppmF(r.ppmC)) + ': thực tế <b>' + esc(n(r.clientBps, 0)) + ' bit/s</b>' + (t ? ' (đường dây ' + esc(n(r.lineBps, 0)) + ' bit/s)' : '') + '.',
+      [t && t.ratio ? 'f_vào = ' + n(p.client.lineKbps * 1000, 0) + ' × ' + t.ratio[0] + '/' + t.ratio[1] + ' = ' + n(fIn, 0) + ' bit/s' : '',
+        'f_client = f_vào × ' + ppmF(r.ppmC) + ' = ' + n(fIn, 0) + ' × ' + ppmF(r.ppmC) + ' = ' + n(r.clientBps, 0) + ' bit/s']));
+    // 2. server
     h.push(step(2, 'Tốc độ server thật',
-      (bmp ? 'BMP: đồng hồ ' + esc(srvN) + ' lấy từ client nên lệch cùng ' + esc(pp(r.ppmS)) + '. ' : 'Đồng hồ ' + esc(srvN) + ' riêng, lệch ' + esc(pp(r.ppmS)) + '. ') +
-        esc(srvN) + ' danh định ' + esc(n(p.period.kbps * 1000, 0)) + ' bit/s → thực tế <b>' + esc(n(r.serverBps, 0)) + ' bit/s</b>.',
-      'f_server = ' + n(p.period.kbps * 1000, 0) + ' × (1 ' + (r.ppmS < 0 ? '−' : '+') + ' ' + n(Math.abs(r.ppmS)) + '·10⁻⁶) = ' + n(r.serverBps, 0) + ' bit/s'));
+      (bmp ? 'BMP: đồng hồ ' + esc(srvN) + ' lấy từ client nên lệch cùng ' + esc(pp(r.ppmS)) + '. ' : 'Đồng hồ ' + esc(srvN) + ' chạy riêng, lệch ' + esc(pp(r.ppmS)) + '. ') +
+        'Dùng tốc độ <b>cả khung ' + esc(srvN) + '</b> (gồm overhead), vì bước 3 đếm bit của cả khung: danh định ' + esc(n(fSrv0, 0)) + ' bit/s → thực tế <b>' + esc(n(r.serverBps, 0)) + ' bit/s</b>.',
+      'f_server = ' + n(fSrv0, 0) + ' × ' + ppmF(r.ppmS) + ' = ' + n(r.serverBps, 0) + ' bit/s'));
+    // 3. chu kỳ
     h.push(step(3, 'Chu kỳ ' + (p.period.label || 'khung'),
-      periodSay(p) + '. Chu kỳ kéo dài <b>≈ ' + esc(n(r.T * 1e6, 6)) + ' µs</b> (≈ ' + esc(n(r.framesPerSec, 1)) + ' chu kỳ/s).',
-      'bit/chu kỳ = ' + periodF(p) + ';  T = ' + n(p.period.bits, 0) + ' / f_server = ' + n(r.T * 1e6, 6) + ' µs'));
+      periodSay(p) + '. Thời gian một chu kỳ = số bit đó chia cho tốc độ server ở bước 2: <b>≈ ' + esc(Tus) + '</b> (≈ ' + esc(n(r.framesPerSec, 1)) + ' chu kỳ mỗi giây).',
+      ['bit/chu kỳ = ' + periodF(p),
+        'T = bit/chu kỳ / f_server = ' + n(bits, 0) + ' / ' + n(r.serverBps, 0) + ' = ' + Tus,
+        'chu kỳ/s = 1 / T = ' + n(r.framesPerSec, 1)]));
+    // 4. client đổ vào một chu kỳ
+    var mw = gmp ? mWhy(p) : null;
     h.push(step(4, 'Client gửi tới bao nhiêu trong một chu kỳ',
-      'Trong T, client gửi ' + esc(n(r.bitsPer, 1)) + ' bit = <b>' + esc(n(r.bytesPer, 2)) + ' byte</b>' +
-        (gmp && p.gmp.m !== 8 ? ' = <b>' + esc(n(r.cm, 3)) + ' từ</b> ' + esc(p.gmp.word) : '') + '.',
-      gmp ? 'cm = f_client × T / m = ' + n(r.bitsPer, 1) + ' / ' + p.gmp.m + ' = ' + n(r.cm, p.gmp.m === 8 ? 2 : 3)
-        : 'byte/khung = f_client × T / 8 = ' + n(r.bytesPer, 3)));
+      'Trong T, client gửi f_client × T = ' + esc(n(r.bitsPer, 1)) + ' bit = <b>' + esc(n(r.bytesPer, 2)) + ' byte</b>.' +
+        (gmp ? ' GMP đếm theo <b>từ m bit</b>. ' + (mw ? mw.say + '.' : 'm = ' + esc(n(p.gmp.m, 0)) + ' bit (' + esc(p.gmp.word) + ').') +
+          ' Chia số bit cho m: <b>cm = ' + esc(n(r.cm, 3)) + ' từ</b> mỗi chu kỳ (số lẻ: trung bình, chưa phải số nguyên).' : ''),
+      ['bit/chu kỳ = f_client × T = ' + n(r.clientBps, 0) + ' bit/s × ' + Tus + ' = ' + n(r.bitsPer, 1) + ' bit',
+        'byte/chu kỳ = bit / 8 = ' + n(r.bitsPer, 1) + ' / 8 = ' + n(r.bytesPer, 3) + ' byte',
+        gmp && mw ? mw.f : '',
+        gmp ? 'cm = bit/chu kỳ / m = ' + n(r.bitsPer, 1) + ' / ' + n(p.gmp.m, 0) + ' = ' + n(r.cm, 3) + ' từ' : '']));
     if (gmp) {
-      var lo = r.Cm[0], hi = r.Cm[1], one = lo === hi;
-      h.push(step(5, 'Cm: số ' + unit + ' dữ liệu mỗi khung',
-        (one ? 'cm tròn nên mọi khung mang đúng <b>Cm = ' + esc(n(lo, 0)) + '</b>.' :
-          'Cm phải là số nguyên nên các khung xen kẽ <b>' + esc(n(lo, 0)) + '</b> và <b>' + esc(n(hi, 0)) + '</b>: khoảng ' + esc(n(r.hiShare * 100, 0)) + ' % khung mang ' + esc(n(hi, 0)) + ', còn lại ' + esc(n(lo, 0)) + ' (trung bình đúng cm).') +
-          ' Ở biên ±' + esc(n(Math.abs(r.ppmC))) + ' / ±' + esc(n(Math.abs(r.ppmS))) + ' ppm (ngược chiều): cm ' + esc(n(r.cmMin, 2)) + ' … ' + esc(n(r.cmMax, 2)) + ' → <b>Cm ' + esc(n(r.CmMin, 0)) + ' … ' + esc(n(r.CmMax, 0)) + '</b>.' +
-          ' Ở dung sai chuẩn ±' + esc(n(r.std.client)) + ' / ±' + esc(n(r.std.server)) + ' ppm: Cm ' + esc(n(r.stdCmMin, 0)) + ' … ' + esc(n(r.stdCmMax, 0)) + '.',
-        'Cm = ⌊cm⌋ hoặc ⌈cm⌉; Cm,min = ⌊cm₀·(1−a)/(1+b)⌋, Cm,max = ⌈cm₀·(1+a)/(1−b)⌉, cm₀ = ' + n(r.cmNom, 3)));
+      var lo = r.Cm[0], hi = r.Cm[1], one = lo === hi, pw = pWhy(p);
+      var cmNomF = 'cm₀ (0 ppm) = f_vào × bit/chu kỳ / f_server danh định / m = ' + n(fIn, 0) + ' × ' + n(bits, 0) + ' / ' + n(fSrv0, 0) + ' / ' + n(p.gmp.m, 0) + ' = ' + n(r.cmNom, 3);
+      h.push(step(5, 'Cm: số ' + unit + ' dữ liệu mỗi chu kỳ',
+        (one ? 'cm tròn nên mọi chu kỳ mang đúng <b>Cm = ' + esc(n(lo, 0)) + '</b>.' :
+          'Cm phải là số nguyên nên các chu kỳ xen kẽ <b>' + esc(n(lo, 0)) + '</b> (⌊cm⌋) và <b>' + esc(n(hi, 0)) + '</b> (⌈cm⌉): phần lẻ ' + esc(n(r.hiShare, 3)) + ' của cm nghĩa là khoảng ' + esc(n(r.hiShare * 100, 0)) + ' % chu kỳ mang ' + esc(n(hi, 0)) + ', còn lại mang ' + esc(n(lo, 0)) + ', trung bình đúng bằng cm.') +
+          ' Biên xấu nhất ở độ lệch đang nhập là hai đồng hồ lệch <b>ngược chiều</b> (a = |client| = ' + esc(n(a)) + ' ppm, b = |server| = ' + esc(n(b)) + ' ppm): client chậm + server nhanh cho cm nhỏ nhất, ngược lại cho cm lớn nhất → <b>Cm ' + esc(n(r.CmMin, 0)) + ' … ' + esc(n(r.CmMax, 0)) + '</b>.' +
+          ' Thay a, b bằng dung sai chuẩn ±' + esc(n(r.std.client)) + ' / ±' + esc(n(r.std.server)) + ' ppm: Cm ' + esc(n(r.stdCmMin, 0)) + ' … ' + esc(n(r.stdCmMax, 0)) + '.',
+        [one ? 'Cm = cm = ' + n(lo, 0) : 'Cm = ⌊' + n(r.cm, 3) + '⌋ = ' + n(lo, 0) + ' hoặc ⌈' + n(r.cm, 3) + '⌉ = ' + n(hi, 0),
+          cmNomF,
+          'cm,min = cm₀ × (1 − a·10⁻⁶) / (1 + b·10⁻⁶) = ' + n(r.cmNom, 3) + ' × (1 − ' + n(a) + '·10⁻⁶) / (1 + ' + n(b) + '·10⁻⁶) = ' + n(r.cmMin, 3) + ' → Cm,min = ⌊' + n(r.cmMin, 3) + '⌋ = ' + n(r.CmMin, 0),
+          'cm,max = cm₀ × (1 + a·10⁻⁶) / (1 − b·10⁻⁶) = ' + n(r.cmNom, 3) + ' × (1 + ' + n(a) + '·10⁻⁶) / (1 − ' + n(b) + '·10⁻⁶) = ' + n(r.cmMax, 3) + ' → Cm,max = ⌈' + n(r.cmMax, 3) + '⌉ = ' + n(r.CmMax, 0)]));
       h.push(step(6, 'S: số ô chèn và chỗ còn dư',
-        'Khung có P = ' + esc(n(r.P, 0)) + ' vị trí. Khung mang Cm = ' + esc(n(hi, 0)) + ' có <b>S = ' + esc(n(r.S, 0)) + '</b> ô chèn' + (one ? '' : ' (khung mang ' + esc(n(lo, 0)) + ' có ' + esc(n(r.Slo, 0)) + ')') +
-          (r.S > 0 ? ', rải đều: cứ khoảng ' + esc(n(r.P / r.S, 1)) + ' vị trí có 1 ô chèn' : '') + '. ' +
-          'Giới hạn sức chứa thật: giữ server ' + esc(pp(r.ppmS)) + ', client nhanh tới <b>≈ ' + esc(pp(Math.round(r.limitPpm))) + '</b> thì cm mới chạm P.',
-        'S = P − Cm = ' + n(r.P, 0) + ' − ' + n(hi, 0) + ' = ' + n(r.S, 0) + '; dư = P − cm = ' + n(r.spare, 2)));
-    } else if (bmp) {
-      h.push(step(5, 'Số byte so với khả năng của khung',
-        'Server bám client nên T co giãn theo client: mỗi khung nhận đúng <b>' + esc(n(r.N, 0)) + ' byte</b> = đúng tải danh định, với mọi ppm. ' + (p.amp.jc === false ? 'Khung không có JC/NJO/PJO.' : 'JC luôn 00 (NJO chèn, PJO dữ liệu).'),
-        'byte/khung = f·(1+p) × bits / (f_server·(1+p)) / 8 = ' + n(r.N, 0)));
-      h.push(step(6, 'Bù', 'Không cần bù' + (p.amp.jc === false ? '.' : ': không bao giờ đặt JC 01/11.') + ' Dung sai client ±' + esc(n(r.std.client)) + ' ppm chỉ giới hạn đồng hồ OTN mà client kéo theo.', ''));
+        'P là số vị trí (từ) một chu kỳ có. ' + (pw ? pw.say + '.' : 'P = ' + esc(n(r.P, 0)) + ' vị trí.') +
+          ' Chu kỳ mang Cm = ' + esc(n(hi, 0)) + ' từ dữ liệu thì còn <b>S = P − Cm = ' + esc(n(r.S, 0)) + '</b> ô chèn' + (one ? '' : ' (chu kỳ mang ' + esc(n(lo, 0)) + ' còn ' + esc(n(r.Slo, 0)) + ')') +
+          (r.S > 0 ? ', rải đều: cứ khoảng P / S = ' + esc(n(r.P / r.S, 1)) + ' vị trí có 1 ô chèn' : '') + '. ' +
+          'Giới hạn sức chứa thật: giữ server ' + esc(pp(r.ppmS)) + ', client phải nhanh tới <b>≈ ' + esc(pp(Math.round(r.limitPpm))) + '</b> thì cm mới bằng P (hết ô chèn).',
+        [pw ? pw.f : '',
+          'S = P − Cm = ' + n(r.P, 0) + ' − ' + n(hi, 0) + ' = ' + n(r.S, 0) + ';  dư = P − cm = ' + n(r.P, 0) + ' − ' + n(r.cm, 3) + ' = ' + n(r.spare, 3),
+          'client tối đa = (P × ' + ppmF(r.ppmS) + ' / cm₀ − 1) × 10⁶ = (' + n(r.P, 0) + ' × ' + ppmF(r.ppmS) + ' / ' + n(r.cmNom, 3) + ' − 1) × 10⁶ ≈ ' + sg(r.limitPpm, 0) + ' ppm']));
     } else {
-      var jc = r.need > 0 ? '01' : r.need < 0 ? '11' : '00';
-      h.push(step(5, 'So với khả năng bù của khung',
-        'Mỗi kỳ chứa danh định ' + esc(n(r.N, 0)) + ' byte (JC 00)' + (r.std1 ? ', thêm 1 qua NJO (JC 01) hoặc bớt 1 ở PJO (JC 11)' : ', bù được trong') + ' → ' + esc(n(r.capMin, 0)) + ' … ' + esc(n(r.capMax, 0)) + ' byte. ' +
-          'Client cần ' + (r.need === 0 ? 'đúng danh định' : '<b>' + esc(sg(r.need, 4)) + ' byte/khung</b> (' + esc(pp(r.offsetPpm)) + ')') +
-          (r.need && r.std1 ? ' → khoảng ' + esc(n(Math.abs(r.need) * 100, 2)) + ' % khung đặt <b>JC ' + jc + '</b> ≈ ' + esc(n(r.need > 0 ? r.jc01PerSec : r.jc11PerSec, 0)) + ' lần/s.' : r.need ? ' → ' + (r.need > 0 ? 'thêm' : 'bớt') + ' 1 byte khoảng ' + esc(n(Math.abs(r.need) * r.framesPerSec, 0)) + ' lần/s (mã JC xem dòng Bù ở trên).' : '.') +
-          ' Ở biên ±' + esc(n(Math.abs(r.ppmC))) + ' / ±' + esc(n(Math.abs(r.ppmS))) + ' ppm: ' + esc(sg(r.needMin, 4)) + ' … ' + esc(sg(r.needMax, 4)) + ' byte/khung.',
-        'cần bù = byte/kỳ − ' + n(r.N, 0) + ' = ' + sg(r.need, 4) + ' (phải trong ' + sg(r.capMin - r.N, 0) + ' … ' + sg(r.capMax - r.N, 0) + ')'));
-      h.push(step(6, 'Giới hạn sức chứa',
-        'Giữ server ' + esc(pp(r.ppmS)) + ', client được lệch trong <b>≈ ' + esc(pp(r.limitLoPpm)) + ' … ' + esc(pp(r.limitHiPpm)) + '</b> (hết khả năng bù ' + esc(sg(r.capMin - r.N, 0)) + ' … ' + esc(sg(r.capMax - r.N, 0)) + ' byte/kỳ). ' +
-          'AMP thiết kế cho tổng lệch ±65 ppm (client ±45, server ±20)' + (r.over65 ? '; <b>tổng đang nhập ' + esc(n(Math.abs(r.ppmC) + Math.abs(r.ppmS))) + ' ppm vượt 65</b>' : '') + '.',
-        'giới hạn = (byte biên × (1 + s) / byte₀ − 1) × 10⁶, byte₀ = ' + n(r.N, 0)));
+      var nw = nWhy(p), nomB = p.mappedKbps * bits / p.period.kbps / 8;
+      if (bmp) {
+        h.push(step(5, 'Số byte so với khả năng của khung',
+          (nw ? nw.say + '. ' : 'Tải danh định N = ' + esc(n(r.N, 0)) + ' byte. ') +
+            'Server bám client: cả f_client và f_server cùng nhân ' + esc(ppmF(r.ppmC)) + ', thừa số này triệt tiêu, nên mỗi chu kỳ nhận đúng <b>' + esc(n(r.N, 0)) + ' byte</b> với mọi ppm. ' + (p.amp.jc === false ? 'Khung không có JC/NJO/PJO.' : 'JC luôn 00 (NJO chèn, PJO dữ liệu).'),
+          [nw ? nw.f : '',
+            'byte/chu kỳ = f_vào·(1+p) × bit/chu kỳ / (f_server·(1+p)) / 8 = ' + n(fIn, 0) + ' × ' + n(bits, 0) + ' / ' + n(fSrv0, 0) + ' / 8 = ' + n(nomB, 3) + ' ≈ ' + n(r.N, 0)]));
+        h.push(step(6, 'Bù', 'Không cần bù' + (p.amp.jc === false ? '.' : ': không bao giờ đặt JC 01/11.') + ' Dung sai client ±' + esc(n(r.std.client)) + ' ppm chỉ giới hạn đồng hồ OTN mà client kéo theo.', ''));
+      } else {
+        var jc = r.need > 0 ? '01' : r.need < 0 ? '11' : '00', s1 = ppmF(r.ppmS);
+        h.push(step(5, 'So với khả năng bù của khung',
+          (nw ? nw.say + '. ' : 'Tải danh định N = ' + esc(n(r.N, 0)) + ' byte. ') +
+            'Byte bù cho phép mỗi chu kỳ chứa ' + esc(n(r.capMin, 0)) + ' … ' + esc(n(r.capMax, 0)) + ' byte' + (r.std1 ? ' (thêm 1 qua NJO = JC 01, bớt 1 ở PJO = JC 11)' : '') + '. ' +
+            'Client cần ' + (r.need === 0 ? 'đúng danh định' : '<b>' + esc(sg(r.need, 4)) + ' byte/chu kỳ</b> so với N (' + esc(pp(r.offsetPpm)) + ')') +
+            (r.need && r.std1 ? ': mỗi chu kỳ chỉ bù được trọn 1 byte, nên khoảng |cần bù| × 100 = ' + esc(n(Math.abs(r.need) * 100, 2)) + ' % số chu kỳ đặt <b>JC ' + jc + '</b> ≈ ' + esc(n(r.need > 0 ? r.jc01PerSec : r.jc11PerSec, 0)) + ' lần/s.' : r.need ? ' → ' + (r.need > 0 ? 'thêm' : 'bớt') + ' 1 byte khoảng ' + esc(n(Math.abs(r.need) * r.framesPerSec, 0)) + ' lần/s (mã JC xem dòng Bù ở trên).' : '.') +
+            ' Ở biên ngược chiều (a = ' + esc(n(a)) + ', b = ' + esc(n(b)) + ' ppm): ' + esc(sg(r.needMin, 4)) + ' … ' + esc(sg(r.needMax, 4)) + ' byte/chu kỳ.',
+          [nw ? nw.f : '',
+            'cần bù = byte/chu kỳ − N = ' + n(r.bytesPer, 4) + ' − ' + n(r.N, 0) + ' = ' + sg(r.need, 4) + '   (phải nằm trong ' + sg(r.capMin - r.N, 0) + ' … ' + sg(r.capMax - r.N, 0) + ')',
+            r.need ? 'lần bù/s = |cần bù| × chu kỳ/s = ' + n(Math.abs(r.need), 4) + ' × ' + n(r.framesPerSec, 1) + ' = ' + n(Math.abs(r.need) * r.framesPerSec, 0) : '',
+            'biên = byte₀ × (1 ∓ a·10⁻⁶)/(1 ± b·10⁻⁶) − N, byte₀ (0 ppm) = ' + n(nomB, 3) + ' → ' + sg(r.needMin, 4) + ' … ' + sg(r.needMax, 4)]));
+        h.push(step(6, 'Giới hạn sức chứa',
+          'Giữ server ' + esc(pp(r.ppmS)) + ', client được lệch trong <b>≈ ' + esc(pp(r.limitLoPpm)) + ' … ' + esc(pp(r.limitHiPpm)) + '</b>: tới đó số byte/chu kỳ chạm ' + esc(n(r.capMin, 0)) + ' hoặc ' + esc(n(r.capMax, 0)) + ', hết khả năng bù. ' +
+            'AMP thiết kế cho tổng lệch ±65 ppm (client ±45, server ±20): ±1 byte / ' + esc(n(r.N, 0)) + ' byte ≈ ' + esc(n(1e6 / r.N, 1)) + ' ppm' + (r.over65 ? '; <b>tổng đang nhập ' + esc(n(a + b)) + ' ppm vượt 65</b>' : '') + '.',
+          ['client tối đa = (' + n(r.capMax, 0) + ' × ' + s1 + ' / ' + n(nomB, 3) + ' − 1) × 10⁶ = ' + sg(r.limitHiPpm, 1) + ' ppm',
+            'client tối thiểu = (' + n(r.capMin, 0) + ' × ' + s1 + ' / ' + n(nomB, 3) + ' − 1) × 10⁶ = ' + sg(r.limitLoPpm, 1) + ' ppm']));
+      }
     }
     return '<section class="card calc-card" id="cm-s" aria-labelledby="cm-s-t"><div class="section-title"><h2 id="cm-s-t">Tính từng bước</h2></div>' +
       '<ol class="plain cm-steps">' + h.join('') + '<li class="cm-step"><h3 class="calc-h3">7. Kết luận</h3>' + verdictHtml(p, r) + '</li></ol></section>';
