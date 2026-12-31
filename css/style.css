@@ -1162,9 +1162,31 @@ summary:hover { color: var(--accent); }
 .sim-zoomhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: var(--fs-sm); }
 .sim-zoomhead input { flex: 1 1 200px; max-width: 420px; }
 /* Soi 6 byte JC của GMP: 8 ô bit mỗi byte, màu theo nhóm trường */
-.sim-jcbits { border-top: 1px solid var(--border); padding-top: var(--s2); }
-.sim-jbt { font-size: var(--fs-md, 1rem); margin: 0 0 4px; }
-.sim-jcbits p { margin: 0 0 6px; line-height: 1.5; }
+/* Thẻ "Overhead GMP: 6 byte JC": [bảng bit + thanh gây lỗi | tóm tắt + chú giải] → tab giải nghĩa → nguồn */
+.sim-jccard { container-type: inline-size; }
+.sim-jcbits { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; }
+.sim-jcbits p { margin: 0 0 var(--s2); line-height: 1.55; }
+.sim-jctop { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); align-items: start; }
+.sim-jcright { display: flex; flex-direction: column; gap: var(--s2); order: -1; }
+@container (min-width: 900px) {
+  .sim-jctop { grid-template-columns: auto minmax(260px, 1fr); gap: var(--s5); }
+  .sim-jcright { order: 0; }
+}
+.sim-jcsum { margin: 0; padding: var(--s2) var(--s3); border: 1px solid var(--border); border-left: 4px solid var(--add); border-radius: var(--r-ctl); background: var(--surface-2); font-size: var(--fs-md); }
+.sim-jcsum.is-bad { border-left-color: var(--err); background: var(--err-bg); }
+.sim-jcdot { color: var(--muted); }
+.sim-jckey { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-xs); color: var(--muted); }
+.sim-jckey span { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
+.sim-jckey i.sim-jb { display: inline-block; min-width: 0; width: 14px; height: 12px; }
+.sim-jbinv { font-family: var(--mono); font-weight: 700; color: var(--text); text-decoration: underline 3px var(--sim-bad); text-underline-offset: 3px; }
+.sim-jctabs { align-self: flex-start; }
+.sim-jctabs > button { display: inline-flex; align-items: center; gap: 6px; }
+.sim-tabdot { width: 8px; height: 8px; border-radius: 99px; background: var(--err); }
+.sim-jcpanel { border-top: 1px solid var(--border); padding-top: var(--s3); margin-top: calc(-1 * var(--s2)); font-size: var(--fs-md); min-width: 0; }
+.sim-jcpanel > p { max-width: 75em; }
+.sim-cndtbl { width: auto; }
+.sim-cndtbl th.num { white-space: normal; max-width: 9.5em; vertical-align: bottom; font-family: var(--sans); font-size: var(--fs-xs); }
+.sim-jcsrc { margin: 0; font-size: var(--fs-xs); }
 .sim-jbtbl { border-collapse: separate; border-spacing: 3px; font-variant-numeric: tabular-nums; }
 .sim-jbtbl th { text-align: left; padding: 2px 8px 2px 0; font-size: var(--fs-sm); white-space: nowrap; }
 .sim-jbtbl th small, .sim-jb small { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); }
@@ -1191,10 +1213,10 @@ summary:hover { color: var(--accent); }
 .sim-ok { color: var(--add); }
 .sim-bad { color: var(--err); }
 /* Cách tính CRC: phép chia dài phía phát / phía thu */
-.sim-crchow { border: 1px solid var(--border); border-radius: var(--r-ctl); padding: 6px 10px; margin: 6px 0; background: var(--surface); }
-.sim-crchow > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }
+.sim-crchow h4 { margin: 0 0 var(--s1); font-size: var(--fs-md); }
 .sim-crchow p { margin: 6px 0; }
-.sim-crcduo { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.sim-crcduo { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s3); }
+@container (min-width: 820px) { .sim-crcduo { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .sim-crcduo h5 { margin: 4px 0; font-size: var(--fs-sm); }
 .sim-crcpre { margin: 0; padding: 8px 10px; background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: var(--r-ctl); font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.45; overflow-x: auto; white-space: pre; }
 .sim-crcg { color: var(--accent); }

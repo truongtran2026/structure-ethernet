@@ -1241,14 +1241,17 @@
         '<input type="range" min="0" max="1000" step="1" value="' + Math.round(sv.zoom * 1000) + '" data-sin="zoom" aria-label="Vị trí kính lúp"></div>' +
         '<canvas class="sim-zoom" data-sim="zoom" role="img" aria-label="Phóng to từng ô"></canvas>' +
         '<ul class="sim-legend" data-sim="legend"></ul>' +
-        (m === 'GMP' ? '<div class="sim-jcbits" data-sim="jcbits"></div>' : '') +
       '</section>';
     }
     html += '<div class="sim-side">' + controlsHtml(P, toy) + logBox() +
       '<section class="card sim-card sim-cntcard" id="sim-cnt" aria-labelledby="sim-cnt-t"><div class="section-title"><h2 id="sim-cnt-t">Bộ đếm</h2></div>' +
         '<div class="stats" data-sim="stats"></div>' +
         (m === 'GFP-F' ? '' : '<div class="sim-timeline"><span class="muted calc-small" data-sim="tlabel"></span><canvas class="sim-hist" data-sim="hist" role="img" aria-label="Dòng thời gian các khung gần nhất"></canvas></div>') +
-      '</section></div></div>';
+      '</section></div>';
+    // thẻ riêng cho 6 byte JC: hàng mới chiếm cả bề ngang (rộng), ngay sau sơ đồ (hẹp, theo CSS order)
+    if (m === 'GMP' && !toy) html += '<section class="card sim-card sim-jccard span-all" id="sim-jc" aria-labelledby="sim-jc-t"><div class="section-title"><h2 id="sim-jc-t">Overhead GMP: 6 byte JC</h2>' +
+      '<span class="muted">' + (P.mf > 1 ? 'đa khung' : 'khung') + ' đang xem · bit 1 = MSB, gửi trước</span></div><div class="sim-jcbits" data-sim="jcbits"></div></section>';
+    html += '</div>';
     html += loadCardHtml(m);
     html += diffHtml(sc);
     html += ohColsBox(m, !!(P.noJust && P.block66));
@@ -1261,7 +1264,7 @@
     renderDetail(sv.realP);
     if (window.FSHelp) FSHelp.set('sim', 'Cách đọc', guideHtml(m, toy));
     updatePpmFx();
-    setToc([{ id: toy ? 'sim-stage' : 'sim-grid', label: toy ? 'Băng chuyền → khung' : 'Vùng tải khung server' }, { id: 'sim-ctl', label: 'Điều khiển' },
+    setToc([{ id: toy ? 'sim-stage' : 'sim-grid', label: toy ? 'Băng chuyền → khung' : 'Vùng tải khung server' }, { id: 'sim-jc', label: 'Overhead GMP: 6 byte JC' }, { id: 'sim-ctl', label: 'Điều khiển' },
       { id: 'sim-log', label: 'Nhật ký sự kiện' }, { id: 'sim-cnt', label: 'Bộ đếm' }, { id: 'sim-load', label: 'Tải từng khung' },
       { id: 'sim-diff', label: pairOf(sc) ? 'AMP khác BMP ở đâu' : 'Đặc điểm ' + m }, { id: 'sim-ohc', label: 'Cột 15–16 (OPU OH)' }, { id: 'sim-steps', label: 'Từng bước theo chuẩn' }]);
   }
@@ -2209,10 +2212,9 @@
     } else if (res.noJc) {
       h += '<div class="sim-ohbox sim-t-oh" title="G.709 §17.13: không sinh JC, NJO, PJO"><span>JC</span><b>không có</b><small>§17.13</small></div>';
     } else if (m === 'GMP') {
-      var bin = res.cmNext.toString(2); while (bin.length < P.cnBits) bin = '0' + bin;
-      var gj = P.sc.gmp || {}, cndOn = gj.cndUsed !== false;
-      h += '<div class="sim-ohbox sim-t-jc" title="Cm ' + P.cnBits + ' bit trong JC1 (bit 1–8) và JC2 (bit 9–' + P.cnBits + ' + II/DI); JC3 = CRC-8. Áp dụng cho ' + esc(gj.appliesTo || 'khung kế tiếp') + '"><span>JC1–JC2 · Cm cho khung sau</span><b>Cm = ' + esc(n(res.cmNext, 0)) + (P.wb > 1 ? ' từ' : ' byte') + ' dữ liệu</b><small><code>' + esc(bin) + '</code></small></div>';
-      h += '<div class="sim-ohbox sim-t-oh" title="JC4–JC5 = ΣCnD, JC6 = CRC-5 (cột 15)"><span>JC4–JC6 · ΣCnD</span><b>' + (cndOn ? 'phần lẻ dưới 1 từ' : '= 0, không dùng') + '</b><small>JC6 = CRC-5</small></div>';
+      // chi tiết từng bit ở thẻ "Overhead GMP" (#sim-jc); ở đây chỉ một ô dẫn tới đó
+      h += '<div class="sim-ohbox sim-t-jc" title="JC1–JC3: Cm + CRC-8; JC4–JC6: ΣCnD + CRC-5"><span>JC1–JC6</span><b>Cm = ' + esc(n(res.cmNext, 0)) + (P.wb > 1 ? ' từ' : ' byte') + '</b>' +
+        '<small><button type="button" class="link-btn" data-sact="tojc">xem thẻ Overhead GMP ↓</button></small></div>';
     } else if (m === 'GFP-F') {
       h += '<div class="sim-ohbox sim-t-gfph"><span>GFP</span><b>' + esc(res.frames) + ' khung</b><small>' + esc(n(res.idlePct, 0)) + '% Idle</small></div>';
     } else if (m === 'IMP') {
@@ -2249,13 +2251,62 @@
     }).join('');
     var pre = [['1', '1 bit ở JC1'], ['2', '1 bit JC1 + 1 bit JC2'], ['3', 'Chỉ hỏng JC3 (CRC)'], ['4', 'II và DI'], ['5', '1 bit ΣCnD']].map(function (x) {
       return '<button type="button" class="btn btn--sm" data-sact="jcpre" data-p="' + x[0] + '">' + x[1] + '</button>'; }).join('');
-    return '<h3 class="sim-jbt">Soi 6 byte JC của ' + mf + ' này (bit 1 = MSB, gửi trước)</h3>' +
-      '<p class="calc-small">JC của ' + mf + ' này báo Cm cho ' + mf + ' <b>sau</b>. ' + head + ' JC3 = CRC-8 (x⁸ + x³ + x² + 1) tính trên 16 bit JC1–JC2. ' + cnd + ' JC6 = CRC-5 (x⁵ + x + 1) trên D1–D10.</p>' +
-      '<div class="tbl-wrap"><table class="sim-jbtbl"><tbody>' + rows + '</tbody></table></div>' +
-      '<div class="toolbar sim-jbbar"><span class="toolbar-label">Gây lỗi trên đường truyền: bấm ô bit, hoặc</span>' + pre +
-        (nFl ? '<button type="button" class="btn btn--sm" data-sact="jcclear">' + ico('x', { size: 14 }) + 'Xoá ' + nFl + ' lỗi</button>' : '') + '</div>' +
-      jcSinkHtml(P, J, fl) + crcHowHtml(J, fl) +
-      '<p class="muted calc-small">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8, luật đầu thu), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này. Lỗi chỉ áp cho ' + mf + ' đang xem; sang ' + mf + ' khác là hết.</p>';
+    // tóm tắt một dòng: cái nguồn gửi + kết quả kiểm ở đầu thu (theo bit đã gây lỗi)
+    var R = MapSim.gmpJcSink(J, fl, P.Pw, (P.sc.gmp || {}).iiDi), rxBad = !(R.ok && R.sync);
+    var invBits = inv ? inv.split('').map(function (c, i) { return c === 'I' ? 'C' + (i + 1) : ''; }).filter(Boolean) : [];
+    var ok2 = function (x) { return x ? '<b class="sim-ok">tốt</b>' : '<b class="sim-bad">LỖI</b>'; };
+    var sum = [
+      J.change === '0' ? 'Cm giữ nguyên = <b>' + J.cm + '</b>' : 'Cm đổi <b>' + J.change + '</b>: ' + J.prevCm + ' → <b>' + J.cm + '</b>',
+      J.cndUsed ? 'ΣC' + J.n + 'D = <b>' + J.cnd + '</b>' : 'ΣCnD không dùng',
+      'CRC-8 ' + ok2(R.crc8Ok), 'CRC-5 ' + ok2(R.crc5Ok)];
+    if (nFl) sum.unshift('<b class="sim-bad">' + nFl + ' bit lỗi</b>');
+    if (nFl) sum.push('Đầu thu: ' + (rxBad ? '<b class="sim-bad">' + (R.ok ? 'mất đồng bộ JC' : 'Cm = ' + R.cmRx + ' sai') + '</b>' : '<b class="sim-ok">Cm = ' + R.cmRx + ' đúng</b>'));
+    var key = [['c', 'C1–C14 = Cm'], ['i', 'II / DI'], ['k', 'CRC'], ['d', 'D1–D10 = ΣCnD'], ['r', 'RES']].map(function (x) {
+      return '<span><i class="sim-jb sim-jb--' + x[0] + '"></i>' + x[1] + '</span>'; }).join('') + (J.inverted ? '<span><u class="sim-jbinv">0</u>bit đảo (Bảng D.2)</span>' : '');
+    // tab: mỗi tab một ý; vẽ cả 5, chỉ hiện tab đang chọn (đổi tab không cần vẽ lại)
+    var crc = crcHowHtml(J, fl);
+    var tabs = [
+      ['cm', 'Cm & II/DI', false, '<p>JC của ' + mf + ' này báo Cm cho ' + mf + ' <b>sau</b>. ' + head + '</p>' +
+        (invBits.length ? '<p>Bit gạch dưới trong bảng (bị đảo so với Cm cũ ' + J.prevCm + '): <b>' + invBits.join(', ') + '</b>.</p>' : '')],
+      ['cnd', 'ΣCnD', false, cndTabHtml(P, J, cnd)],
+      ['c8', 'CRC-8', !R.crc8Ok, '<p>JC3 = CRC-8 (x⁸ + x³ + x² + 1) tính trên 16 bit JC1–JC2.</p>' + crc.c8],
+      ['c5', 'CRC-5', !R.crc5Ok, '<p>JC6 = CRC-5 (x⁵ + x + 1) trên D1–D10.</p>' + crc.c5],
+      ['rx', 'Phía thu', nFl > 0 || rxBad, jcSinkHtml(P, J, fl)]];
+    var cur = sv.st.jcTab && tabs.some(function (t) { return t[0] === sv.st.jcTab; }) ? sv.st.jcTab : 'cm';
+    return '<div class="sim-jctop"><div class="sim-jcleft">' +
+        '<div class="tbl-wrap"><table class="sim-jbtbl"><tbody>' + rows + '</tbody></table></div>' +
+        '<div class="toolbar sim-jbbar"><span class="toolbar-label">Gây lỗi trên đường truyền: bấm ô bit, hoặc</span>' + pre +
+          (nFl ? '<button type="button" class="btn btn--sm" data-sact="jcclear">' + ico('x', { size: 14 }) + 'Xoá ' + nFl + ' lỗi</button>' : '') + '</div></div>' +
+      '<div class="sim-jcright"><p class="sim-jcsum' + (nFl || rxBad ? ' is-bad' : '') + '">' + sum.join('<span class="sim-jcdot" aria-hidden="true"> · </span>') + '</p>' +
+        '<p class="sim-jckey">' + key + '</p></div></div>' +
+      '<div class="seg sim-jctabs" role="group" aria-label="Giải nghĩa 6 byte JC">' + tabs.map(function (t) {
+        return '<button type="button" data-sact="jctab" data-tab="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] +
+          (t[2] ? '<span class="sim-tabdot" title="có lỗi"></span>' : '') + '</button>'; }).join('') + '</div>' +
+      tabs.map(function (t) { return '<div class="sim-jcpanel" data-jcpanel="' + t[0] + '"' + (t[0] === cur ? '' : ' hidden') + '>' + t[3] + '</div>'; }).join('') +
+      '<p class="muted sim-jcsrc">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8, luật đầu thu), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này. Lỗi chỉ áp cho ' + mf + ' đang xem; sang ' + mf + ' khác là hết.</p>';
+  }
+
+  /**
+   * Tab ΣCnD: bảng tính lại từ lịch sử khung (tối đa 8 khung tới khung đang xem). Đơn vị byte (n = 8):
+   * hàng đợi = phần lẻ (từ) × M; ΣC8D = ⌊hàng đợi⌋ (gmpJcBytes); CnD = ΣC8D(t) − ΣC8D(t−1).
+   */
+  function cndTabHtml(P, J, cndSentence) {
+    if (!J.cndUsed) return '<p>' + cndSentence + '</p>';
+    var wb = P.wb, g = P.sc.gmp || {}, rg = g.cndRange || [0, 1023], H = sv.hist || [], at = sv.hpos;
+    if (!H[at]) return '<p>' + cndSentence + '</p>';
+    var r0 = H[at].last, sig = function (i) { return MapSim.gmpJcBytes(P, H[i].last).cnd; };
+    var rows = '';
+    for (var i = Math.max(0, at - 7); i <= at; i++) {
+      var r = H[i].last, s = sig(i), d = i > 0 ? s - sig(i - 1) : null;
+      rows += '<tr' + (i === at ? ' class="sim-ohcur"' : '') + '><td class="num">#' + H[i].S.k + '</td><td class="num">' + r.cmNext + '</td><td class="num">' + n(r.cmNext * wb, 0) +
+        '</td><td class="num">' + fmtN(r.cmRate * wb, 3) + '</td><td class="num">' + fmtN(r.buffer * wb, 3) + ' byte</td><td class="num"><b>' + s + '</b></td><td class="num">' + (d == null ? '–' : (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d)) + '</td></tr>';
+    }
+    var q0 = fmtN(r0.buffer * wb, 3);
+    return '<p>Mỗi khung client đến <b>' + fmtN(r0.cmRate * wb, 3) + ' byte</b> (' + n(r0.cmRate, 4) + ' từ × ' + wb + ' byte), nhưng Cm chỉ chở được số nguyên từ. Phần lẻ chưa đủ một từ nằm chờ trong hàng đợi và được cộng dồn qua các khung: ΣC8D là số byte đang chờ (lấy phần nguyên), CnD là phần thay đổi của nó trong khung. Khi hàng đợi vượt một từ (' + wb + ' byte), nguồn tăng Cm thêm 1 để chở luôn từ đó, hàng đợi tụt về gần 0. Vì vậy ΣC8D luôn trong ' + rg[0] + '…' + rg[1] + ' byte.</p>' +
+      '<div class="tbl-wrap"><table class="values lab-table sim-cndtbl"><thead><tr><th class="num">Khung</th><th class="num">Cm báo (từ)</th><th class="num">Byte Cm chở (= Cm × ' + wb + ')</th><th class="num">Byte client đến khung này</th><th class="num">Hàng đợi lẻ (byte)</th><th class="num">ΣC8D = ⌊hàng đợi⌋</th><th class="num">CnD = ΣC8D(t) − ΣC8D(t−1)</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<div class="cm-fbox calc-small"><span>hàng đợi(t) = hàng đợi(t−1) + byte client đến − Cm(t) × ' + wb + '; ΣC8D(t) = ⌊hàng đợi(t)⌋</span><span>Cn(t) = (m/n)·Cm(t) + ΣCnD(t) − ΣCnD(t−1) (G.709 §19.4, Annex D)</span></div>' +
+      '<p class="muted calc-small">Số viết kiểu Việt Nam: dấu phẩy là phần thập phân (' + q0 + ' byte = ' + Math.floor(r0.buffer * wb + 1e-9) + ' byte trọn + 0,' + (q0.split(',')[1] || '0') + ' byte lẻ), dấu cách tách hàng nghìn (' + fmtN(r0.cmRate * wb, 3) + '). ΣC8D chỉ đếm byte trọn nên lấy ⌊' + q0 + '⌋ = ' + sig(at) + '; phần lẻ ở lại hàng đợi, cộng sang khung sau.</p>' +
+      '<p class="muted calc-small">' + cndSentence + '</p>';
   }
 
   /**
@@ -2286,14 +2337,14 @@
     var rx5 = div(rx[3].slice(3).concat(rx[4].slice(3), rx[5].slice(3)), G5, 10, 'D1–D10 + CRC-5 nhận được', badIdx([3, 4, 5], 3));
     var verdict = function (r) { return r.rem.indexOf('1') < 0 ? '<b class="sim-ok">dư 0 → chấp nhận</b>' : '<b class="sim-bad">dư ≠ 0 → có lỗi</b>'; };
     var box = function (key, title, g, tx, rx, crcName) {
-      return '<details class="sim-crchow" data-crc="' + key + '"' + (sv.crcOpen && sv.crcOpen[key] ? ' open' : '') + '><summary>' + title + '</summary>' +
+      return '<div class="sim-crchow" data-crc="' + key + '"><h4>' + title + '</h4>' +
         '<p class="calc-small">Đa thức sinh <b>g(x) = ' + g + '</b> do chuẩn quy định sẵn: <b>mọi khung, mọi thiết bị dùng cùng một g(x)</b>, không gửi kèm. Thứ đổi theo từng khung là đa thức dữ liệu M(x) (mỗi bit là một hệ số, MSB = bậc cao nhất). Cộng/trừ là XOR, không có nhớ. Cách đọc: mỗi dòng <span class="sim-crcg">xanh</span> là g(x) đặt dưới bit 1 cao nhất còn lại (⊕ bậc k = bit đó ứng với x<sup>k</sup>), XOR xong được dòng kế tiếp; lặp tới khi chỉ còn phần dư bên phải dấu cách.</p>' +
         '<div class="sim-crcduo"><div><h5>Phía phát: tạo ' + crcName + '</h5>' + tx.pre + '<p class="calc-small">Phần dư <code>' + tx.rem + '</code> chính là ' + crcName + ' được gửi đi (' + tx.n + ' lần XOR).</p></div>' +
         '<div><h5>Phía thu: chia lại bit nhận được</h5>' + rx.pre + '<p class="calc-small">' + verdict(rx) + (Object.keys(fl).length ? ' (bit đỏ = bit bị gây lỗi)' : '') + '. Gửi kèm phần dư làm cả chuỗi chia hết cho g(x), nên không lỗi thì dư luôn 0.</p></div></div>' +
-        '<p class="muted calc-small">Trong mạch thật, phép chia này là một thanh ghi dịch ' + (g.indexOf('x⁸') >= 0 ? 8 : 5) + ' flip-flop có cổng XOR đặt đúng ở các số hạng của g(x) (LFSR): bit vào từng nhịp clock, hết dữ liệu thì thanh ghi chứa phần dư. Ở tốc độ cao dùng bản song song (mỗi bit CRC = XOR một nhóm bit cố định, G.709 Phụ lục VI).</p></details>';
+        '<p class="muted calc-small">Trong mạch thật, phép chia này là một thanh ghi dịch ' + (g.indexOf('x⁸') >= 0 ? 8 : 5) + ' flip-flop có cổng XOR đặt đúng ở các số hạng của g(x) (LFSR): bit vào từng nhịp clock, hết dữ liệu thì thanh ghi chứa phần dư. Ở tốc độ cao dùng bản song song (mỗi bit CRC = XOR một nhóm bit cố định, G.709 Phụ lục VI).</p></div>';
     };
-    return box('c8', 'Cách tính CRC-8 (JC3) từng bước — phép chia đa thức', 'x⁸ + x³ + x² + 1 (bit 1 0000 1101)', tx8, rx8, 'JC3') +
-      box('c5', 'Cách tính CRC-5 (JC6) từng bước', 'x⁵ + x + 1 (bit 10 0011)', tx5, rx5, 'CRC-5');
+    return { c8: box('c8', 'Cách tính CRC-8 (JC3) từng bước — phép chia đa thức', 'x⁸ + x³ + x² + 1 (bit 1 0000 1101)', tx8, rx8, 'JC3'),
+      c5: box('c5', 'Cách tính CRC-5 (JC6) từng bước', 'x⁵ + x + 1 (bit 10 0011)', tx5, rx5, 'CRC-5') };
   }
 
   /** Mẫu lỗi có sẵn: byte:bit cần đảo. */
@@ -2436,8 +2487,6 @@
   }
   function onClick(e) {
     if (!sv.active) return;
-    var cs = e.target.closest && e.target.closest('details.sim-crchow > summary');
-    if (cs) { var dt = cs.parentNode; sv.crcOpen = sv.crcOpen || {}; sv.crcOpen[dt.getAttribute('data-crc')] = !dt.open; return; } // nhớ mở/đóng qua các lần vẽ lại
     var lk = e.target.closest && e.target.closest('[data-simlab]');
     if (lk) { seedLab(lk.getAttribute('data-simlab'), lk.getAttribute('data-simunit')); return; } // rồi để liên kết #lab/… chạy
     var cl = e.target.closest && e.target.closest('[data-simcm]');
@@ -2455,6 +2504,8 @@
         if (a === 'jcflip') { if (sv.jcFlip[key]) delete sv.jcFlip[key]; else sv.jcFlip[key] = true; }
         else if (a === 'jcpre') { sv.jcFlip = {}; (JC_PRESET[b.getAttribute('data-p')] || []).forEach(function (k) { sv.jcFlip[k] = true; }); }
         else sv.jcFlip = {};
+        // lần gây lỗi đầu tiên trong phiên: tự mở tab "Phía thu" để thấy hậu quả
+        if (a !== 'jcclear' && !sv.jcAuto) { sv.jcAuto = true; sv.st.jcTab = 'rx'; sSet(); }
         setRunning(false);
         var jb = $('#view-sim [data-sim="jcbits"]');
         if (jb && sv.last) {
@@ -2463,6 +2514,13 @@
           if (f) f.focus();
         }
       }
+      else if (a === 'jctab') {
+        sv.st.jcTab = b.getAttribute('data-tab'); sSet();
+        var tb = b.parentNode, card = tb.parentNode;
+        [].forEach.call(tb.querySelectorAll('[data-sact="jctab"]'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+        [].forEach.call(card.querySelectorAll('[data-jcpanel]'), function (p) { p.hidden = p.getAttribute('data-jcpanel') !== sv.st.jcTab; });
+      }
+      else if (a === 'tojc') { var jc = document.getElementById('sim-jc'); if (jc) jc.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
       else if (a === 'zoomfs') zoomToFs();
       else if (a === 'zoom') openZoom();
       else if (a === 'unzoom') closeZoom();
