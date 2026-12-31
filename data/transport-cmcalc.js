@@ -283,6 +283,17 @@ window.TCM = window.TCM || { presets: [] };
   });
 
   push({
+    id: "odu2e-odtu4.8", name: "ODU2e → ODTU4.8 → OPU4 (GMP, 8 TS)", group: "ODU vào khe TS", method: "GMP",
+    client: oduClient("odu2e", "ODU2e", ODU2E, 100, "ODU2e = 239/237 × 10 312 500 ±100 ppm (Bảng 7-2)."),
+    transcode: null, mappedKbps: ODU2E,
+    server: ts({ ts: 8, srv: SRV.opu4, odtu: "ODTU4.8", tsName: "1,25G", tribKbps: 8 * 47.5 / 3824 * ODU4, tribNote: "8 × 47,5/3824 × ODU4 ≈ 8 × 1 301 709,251 kbit/s" }),
+    period: { bits: 80 * FB, kbps: ODU4, label: "đa khung 80 khung ODU4 (TS 1,25G)", frames: 80 },
+    gmp: { m: 64, P: 15200, word: "8 byte (M = 8)", fsBytes: 0, n: 8, cmBits: 14, cnd: true, cndRange: [0, 7] },
+    pt: "0x21", standard: G709 + " §19.6, §19.6.3 (ODTU4.M, j = 2e), §19.4 (Cm 14 bit), Bảng 7-9 (ODU2e vào OPU4: 8 TS), công thức 19-1a (M = ⌈ODU2e × (1 + 100e-6 + 0,00006) / (ODTU4.1 × (1 − 20e-6))⌉ = ⌈7,991⌉ = 8); Bảng 7-6 (93,416 µs), Bảng 7-7 (ODTU4.ts); Annex D Bảng D.1 (ODTU4.ts P = 15 200, C8D ODTUk.8: 0…7); Bảng 15-9 (PT 0x21)",
+    note: "Bước ghép thứ hai của 10GBASE-R (và là bước GMP duy nhất): 10GBASE-R → OPU2e bằng BMP (§17.2.4), rồi ODU2e → 8 TS của OPU4 bằng GMP (§19.6.3). cm danh định ≈ 15 179,35 từ 8 byte/đa khung trên P = 15 200 (dư ≈ 20,65 từ); ở biên ODU2e ±100 ppm và OPU4 ±20 ppm Cm nằm trong 15 177…15 182."
+  });
+
+  push({
     id: "oduflex-fc800-odtu2.7", name: "ODUflex (FC-800) → ODTU2.7 → OPU2 (GMP, 7 TS)", group: "ODU vào khe TS", method: "GMP",
     client: oduClient("oduflex-fc800", "ODUflex (FC-800)", flex(8500000), 100, "ODUflex(CBR) = 239/238 × 8 500 000 ±100 ppm (Bảng 7-2 NOTE 2)."),
     transcode: null, mappedKbps: flex(8500000),
