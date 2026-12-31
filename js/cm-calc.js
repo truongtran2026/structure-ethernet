@@ -196,7 +196,7 @@
   function step(i, title, say, formula) {
     var F = (Array.isArray(formula) ? formula : [formula]).filter(Boolean);
     return '<li class="cm-step"><h3 class="calc-h3">' + i + '. ' + esc(title) + '</h3><p class="calc-note">' + say + '</p>' +
-      F.map(function (f) { return '<p class="cm-f"><code>' + esc(f) + '</code></p>'; }).join('') + '</li>';
+      (F.length ? '<div class="cm-fbox">' + F.map(function (f) { return '<p class="cm-f"><code>' + esc(f) + '</code></p>'; }).join('') + '</div>' : '') + '</li>';
   }
 
   // ---- Giải thích nguồn gốc m, P (GMP) và N (AMP/BMP) từ cấu trúc khung; kiểm chéo với dữ liệu, không khớp → null ----

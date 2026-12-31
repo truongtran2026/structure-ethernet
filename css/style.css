@@ -1090,7 +1090,11 @@ summary:hover { color: var(--accent); }
 .cm-kv dd { overflow-wrap: anywhere; }
 .cm-steps { gap: var(--s3); }
 .cm-step { border-left: 3px solid var(--accent-soft); padding-left: var(--s3); display: flex; flex-direction: column; gap: var(--s1); }
-.cm-f { margin: 0; font-size: var(--fs-sm); overflow-wrap: anywhere; }
+/* Khối phép tính: đóng khung + nền nhấn để tách khỏi lời giải thích; chữ mono 16 px dễ đọc số */
+.cm-fbox { margin-top: var(--s1); padding: var(--s2) var(--s3); background: var(--accent-soft); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r-ctl); display: flex; flex-direction: column; gap: 6px; }
+.cm-f { margin: 0; font-size: var(--fs-lg); line-height: 1.55; color: var(--text); overflow-wrap: anywhere; }
+.cm-f code { font-size: 1em; font-weight: 500; }
+.cm-f + .cm-f { border-top: 1px dashed var(--border-strong); padding-top: 6px; }
 @media (max-width: 640px) { .cm-kv { grid-template-columns: minmax(0, 1fr); } .cm-kv dd { margin-bottom: var(--s1); } }
 @media (max-width: 640px) {
   .quiz-opts { grid-template-columns: minmax(0, 1fr); }
