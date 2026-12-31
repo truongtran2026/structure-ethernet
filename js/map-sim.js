@@ -1184,7 +1184,7 @@
     var pc = (sc.ppm && +sc.ppm.client) || 0, ps = (sc.ppm && +sc.ppm.server) || 0;
     return '<section class="card sim-card sim-ctlcard" id="sim-ctl" data-zoomctl aria-labelledby="sim-ctl-t"><div class="section-title"><h2 id="sim-ctl-t">Điều khiển</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
       '<div class="toolbar sim-modebar"><span class="toolbar-label">Chế độ</span>' + modeSeg() + '</div>' + scaleHtml(P) +
-      runButtons('', !toy) +
+      runButtons('', true) +
       '<div class="sim-controls">' +
         (toy ? durSelect() : '<label class="sim-field"><span>Tốc độ</span><select data-sin="fps">' + [[1, '1 khung/s'], [3, '3 khung/s'], [8, '8 khung/s'], [20, '20 khung/s']].map(function (o) {
           return '<option value="' + o[0] + '"' + (sv.st.fps === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>') +
@@ -1324,7 +1324,7 @@
       pickerHtml() +
       cmpTableHtml() +
       '<section class="card sim-card sim-ctlcard sim-ctlcard--row" id="sim-cmp-ctl" data-zoomctl aria-labelledby="sim-cmp-ctl-t"><div class="section-title"><h2 id="sim-cmp-ctl-t">Điều khiển chung</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
-        '<div class="sim-controls">' + runButtons() + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, mọi làn)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
+        '<div class="sim-controls">' + runButtons('', true) + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, mọi làn)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
         '<p class="muted calc-small">Khung đồ chơi thu nhỏ; đồng hồ server giữ danh định. Mỗi làn phóng đại ppm theo kích thước khung thật của nó (ghi ở đầu làn) nên số lần bù mỗi khung giống thực tế.</p></section>' +
       '<div class="sim-cmpwrap" id="sim-lanes">' + group('sim-g-cbr', 'CBR — cùng độ lệch clock', 0, set.length) +
         group('sim-g-pkt', 'Gói / khối — tải Ethernet 60 %', set.length, sv.lanes.length) + '</div>' + ohColsBox('');
@@ -1431,13 +1431,25 @@
     laneReset(L);
     return L;
   }
-  function laneReset(L) { L.S = create(L.P, 12345); L.cur = null; L.prev = null; L.seq = null; L.prevSeq = null; L.log = []; }
+  function laneReset(L) { L.S = create(L.P, 12345); L.cur = null; L.prev = null; L.seq = null; L.prevSeq = null; L.log = []; L.hist = []; L.hpos = -1; L.live = null; }
+  // Lịch sử khung của làn: lùi/tiến chỉ phát lại kết quả đã tính; L.live = S thật khi đang xem khung cũ
+  function laneSnap(L) { return { S: cloneS(L.S), cur: L.cur, prev: L.prev, seq: L.seq, prevSeq: L.prevSeq, log: L.log.slice() }; }
+  function laneShow(L, i) {
+    var h = L.hist[i]; if (!h) return;
+    if (i === L.hist.length - 1) { if (L.live) { L.S = L.live; L.live = null; } }
+    else { if (!L.live) L.live = L.S; L.S = h.S; }
+    L.hpos = i; L.cur = h.cur; L.prev = h.prev; L.seq = h.seq; L.prevSeq = h.prevSeq; L.log = h.log.slice();
+  }
   function laneAdvance(L, o) {
+    if (L.hpos < L.hist.length - 1) { laneShow(L, L.hpos + 1); return; }
     var res = step(L.S, o);
     L.prev = L.cur; L.prevSeq = L.seq; L.cur = res;
     L.seq = buildSeq(L, res, L.prevSeq);
     L.log.unshift({ text: describe(L.P, res), kind: logKind(L.P, res) });
     if (L.log.length > 40) L.log.pop();
+    L.hist.push(laneSnap(L));
+    if (L.hist.length > HIST_MAX) L.hist.shift();
+    L.hpos = L.hist.length - 1;
   }
 
   /** Ô OH (ngoài vùng tải) tại hàng r, cột chuẩn c: JC/NJO (AMP/BMP), JC1–6 (GMP), PSI/RES… */
@@ -1928,7 +1940,23 @@
   function advanceAll() {
     var o = toyParams();
     sv.lanes.forEach(function (L) { laneAdvance(L, o); });
-    renderToyDom();
+    renderToyDom(); updBack();
+  }
+  /** Lùi một khung ở mọi làn (Minh hoạ / So sánh): hiện trạng thái đã lấp xong của khung trước, không chạy hoạt ảnh. */
+  function backToy() {
+    setRunning(false);
+    if (!sv.lanes.length || !(sv.lanes[0].hpos > 0)) return;
+    sv.lanes.forEach(function (L) { if (L.hpos > 0) laneShow(L, L.hpos - 1); });
+    sv.anim = { p: 1, t0: 0, playing: false };
+    renderToyDom(); updBack(); requestDraw();
+  }
+  /** Nút Lùi khung: khoá ở khung đầu; nhãn khung ghi "(xem lại)" khi đang ở khung cũ. */
+  function updBack() {
+    var L = sv.lanes[0], bk = $('#view-sim [data-sact="back"]');
+    if (!L || isReal()) return;
+    if (bk) bk.disabled = !(L.hpos > 0);
+    var fn = $('#view-sim [data-sim="frameno"]');
+    if (fn && L.cur && L.hpos < L.hist.length - 1 && fn.textContent.indexOf('xem lại') < 0) fn.textContent += ' (xem lại · mới nhất #' + L.hist[L.hist.length - 1].cur.k + ')';
   }
   function resetToy() {
     sv.lanes.forEach(laneReset);
@@ -2429,7 +2457,15 @@
   // Lịch sử khung (chế độ Thực tế): lùi/tiến chỉ xem lại kết quả đã tính; sv.view = bản chụp S đang xem (null = khung mới nhất)
   var HIST_MAX = 200;
   function viewS() { return sv.view || sv.S; }
-  function snapS(S) { var o = {}; for (var k in S) o[k] = S[k]; ['hist', 'fh', 'dh'].forEach(function (k) { if (S[k]) o[k] = S[k].slice(); }); return o; }
+  function snapS(S) { return cloneS(S); }
+  /** Bản chụp sâu trạng thái S (mảng, mảng kiểu, object con) — trừ P (dùng chung) và hàm (rnd); để khung cũ không bị khung sau sửa đè. */
+  function cloneS(v) {
+    if (v == null || typeof v !== 'object') return v;
+    if (ArrayBuffer.isView(v)) return v.slice();
+    if (Array.isArray(v)) return v.map(function (x) { return cloneS(x); });
+    var o = {}; for (var k in v) o[k] = k === 'P' || typeof v[k] === 'function' ? v[k] : cloneS(v[k]);
+    return o;
+  }
   function showHist(i) {
     var h = sv.hist[i]; if (!h) return;
     sv.hpos = i; sv.last = h.last; sv.realLog = h.log.slice(); sv.view = i === sv.hist.length - 1 ? null : h.S; sv.jcFlip = {};
@@ -2504,7 +2540,7 @@
       var a = b.getAttribute('data-sact');
       if (a === 'run') setRunning(!sv.running);
       else if (a === 'step') stepOnce();
-      else if (a === 'back') backReal();
+      else if (a === 'back') { if (isReal()) backReal(); else backToy(); }
       else if (a === 'jcflip' || a === 'jcpre' || a === 'jcclear') {
         var key = b.getAttribute('data-jb') + ':' + b.getAttribute('data-jk');
         if (a === 'jcflip') { if (sv.jcFlip[key]) delete sv.jcFlip[key]; else sv.jcFlip[key] = true; }
