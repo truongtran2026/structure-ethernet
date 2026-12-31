@@ -727,7 +727,41 @@
     };
   }
 
-  var api = { T: T, TYPE_INFO: TYPE_INFO, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes, crcBits: crcBits, gmpJcBytes: gmpJcBytes,
+  /**
+   * Phía thu GMP (đã đồng bộ, đang giữ Cm(t−1) = J.prevCm) nhận 6 byte JC sau khi bị đảo các bit trong `flips`
+   * ({ 'byte:bit': true }, byte 0…5, bit 0…7). Luật G.709 Annex D.3 (CRC-8 + so mẫu đảo JC1/JC2) và D.4.1 (CRC-5).
+   * Trả { rx, crc8, crc8Ok, crc5, crc5Ok, path, cmRx, ok, sync, cndOk, misread } — misread = số vị trí j (1…Pw) mà
+   * Cm nhận được và Cm thật xếp khác nhau (dữ liệu ↔ chèn) ở khung sau.
+   */
+  function gmpJcSink(J, flips, Pw, iiDi) {
+    flips = flips || {};
+    var rx = J.bytes.map(function (b, bi) { return b.bits.map(function (v, k) { return flips[bi + ':' + k] ? 1 - v : v; }); });
+    var c8 = crcBits(rx[0].concat(rx[1], rx[2]), 8, 0x0D), crc8Ok = c8.join('') === '00000000';
+    var c5 = crcBits(rx[3].slice(3).concat(rx[4].slice(3), rx[5].slice(3)), 5, 0x03), crc5Ok = c5.join('') === '00000';
+    var R = rx[0].concat(rx[1].slice(0, 6)), ii = rx[1][6], di = rx[1][7], prev = J.prevCm, E = toBits(prev, 14);
+    var val = function (bits) { return bits.reduce(function (a, b) { return a * 2 + b; }, 0); };
+    var delta = { '0': 0, '+1': 1, '−1': -1, '+2': 2, '−2': -2 };
+    var rows = (iiDi || []).filter(function (x) { return x.change in delta; });
+    // mẫu đảo (so với Cm đang giữ) khớp hàng nào của Bảng D.2: JC1 xét C1–C8; JC2 xét C9–C14 + II + DI
+    var diff = R.map(function (b, i) { return b === E[i] ? 'U' : 'I'; }).join('');
+    var match1 = rows.filter(function (x) { return x.invert.slice(0, 8) === diff.slice(0, 8); })[0];
+    var match2 = rows.filter(function (x) { return x.invert.slice(8, 14) === diff.slice(8, 14) && x.ii === ii && x.di === di; })[0];
+    var path, cmRx, sync = true;
+    if (crc8Ok && ii === di) { path = 'accept'; cmRx = val(R); }
+    else if (crc8Ok) {
+      var mt = rows.filter(function (x) { return x.invert === diff && x.ii === ii && x.di === di; })[0];
+      if (mt) { path = 'incdec'; cmRx = prev + delta[mt.change]; var chg = mt.change; } else { path = 'nomatch'; cmRx = prev; sync = false; }
+    } else if (match1 && match2 && match1.change === match2.change) { path = 'both'; cmRx = prev + delta[match1.change]; }
+    else if (match1 && !match2) { path = 'jc1'; cmRx = prev + delta[match1.change]; }
+    else if (match2 && !match1) { path = 'jc2'; cmRx = prev + delta[match2.change]; }
+    else { path = match1 && match2 ? 'conflict' : 'none'; cmRx = prev; sync = false; }
+    var mis = 0, cm = J.cm;
+    for (var j = 1; j <= Pw; j++) if (((j * cm) % Pw < cm) !== ((j * cmRx) % Pw < cmRx)) mis++;
+    return { rx: rx, crc8: c8, crc8Ok: crc8Ok, crc5: c5, crc5Ok: crc5Ok, ii: ii, di: di, diff: diff, m1: match1 && match1.change, m2: match2 && match2.change,
+      path: path, chg: chg || null, cmRx: cmRx, ok: cmRx === J.cm, sync: sync, cndOk: crc5Ok, misread: mis };
+  }
+
+  var api = { T: T, TYPE_INFO: TYPE_INFO, gmpJcSink: gmpJcSink, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes, crcBits: crcBits, gmpJcBytes: gmpJcBytes,
     blockStarts: blockStarts, blockAtByte: blockAtByte, gmpDataCount: gmpDataCount, gmpStuffPositions: gmpStuffPositions, gmpRange: gmpRange, ppmRatio: ppmRatio, methodOf: methodOf,
     describe: describe, logKind: logKind, fmtN: fmtN, unitName: unitName, gfpExpected: gfpExpected, loadStats: loadStats, toyDimOpt: toyDimOpt, TOY_DIMS: TOY_DIMS };
   root.MapSim = api;
@@ -767,7 +801,7 @@
   var FILL_PART = 0.85;   // phần chu kỳ hoạt ảnh dùng để lấp ô; phần còn lại giữ khung đầy cho mắt kịp nhìn
 
   var sv = { active: false, id: null, page: 'one', mode: 'toy', sc: null, P: null, S: null, realP: null, last: null, lanes: [], timer: null, raf: 0,
-    running: false, anim: { p: 1, t0: 0, playing: false }, st: null, colors: null, zoom: 0, sdKey: '', realLog: [] };
+    running: false, anim: { p: 1, t0: 0, playing: false }, st: null, colors: null, zoom: 0, sdKey: '', realLog: [], hist: [], hpos: -1, view: null, jcFlip: {} };
 
   function $(s, el) { return (el || document).querySelector(s); }
   function esc(s) {
@@ -1080,9 +1114,10 @@
       }).join('') + '</select></div>';
   }
   function runLabel(on) { return on ? ico('pause') + 'Dừng' : ico('play') + 'Chạy'; }
-  function runButtons(extra) {
+  function runButtons(extra, back) {
     return '<div class="toolbar sim-runbar"><button type="button" class="btn sim-run" data-sact="run" aria-pressed="false" title="Chạy / dừng hoạt ảnh">' + runLabel(false) + '</button>' +
-      '<button type="button" class="btn" data-sact="step" title="Chạy đúng một khung rồi dừng">' + ico('step-forward') + 'Từng khung</button>' +
+      (back ? '<button type="button" class="btn" data-sact="back" title="Lùi về khung trước để xem lại (nhớ tối đa ' + HIST_MAX + ' khung gần nhất)">' + ico('step-back') + 'Lùi khung</button>' : '') +
+      '<button type="button" class="btn" data-sact="step" title="' + (back ? 'Tới khung kế tiếp (khung đã xem thì phát lại, hết thì tính khung mới)' : 'Chạy đúng một khung rồi dừng') + '">' + ico('step-forward') + 'Từng khung</button>' +
       '<button type="button" class="btn" data-sact="reset" title="Về khung 0, bộ đệm danh định">' + ico('rotate-ccw') + 'Đặt lại</button>' + (extra || '') + '</div>';
   }
   function durSelect() {
@@ -1139,7 +1174,7 @@
     var pc = (sc.ppm && +sc.ppm.client) || 0, ps = (sc.ppm && +sc.ppm.server) || 0;
     return '<section class="card sim-card sim-ctlcard" id="sim-ctl" data-zoomctl aria-labelledby="sim-ctl-t"><div class="section-title"><h2 id="sim-ctl-t">Điều khiển</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
       '<div class="toolbar sim-modebar"><span class="toolbar-label">Chế độ</span>' + modeSeg() + '</div>' + scaleHtml(P) +
-      runButtons() +
+      runButtons('', !toy) +
       '<div class="sim-controls">' +
         (toy ? durSelect() : '<label class="sim-field"><span>Tốc độ</span><select data-sin="fps">' + [[1, '1 khung/s'], [3, '3 khung/s'], [8, '8 khung/s'], [20, '20 khung/s']].map(function (o) {
           return '<option value="' + o[0] + '"' + (sv.st.fps === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>') +
@@ -2014,7 +2049,7 @@
    * Đường đứt = mức kỳ vọng ở tải đặt; đường cam = trung bình trượt N khung (N chọn ở thẻ).
    */
   function drawLoadChart(cv) {
-    var S = sv.S, C = sv.colors, dpr = root.devicePixelRatio || 1, cssW = Math.max(240, cv.parentNode.clientWidth || 600), h = 128;
+    var S = viewS(), C = sv.colors, dpr = root.devicePixelRatio || 1, cssW = Math.max(240, cv.parentNode.clientWidth || 600), h = 128;
     cv.style.height = h + 'px'; cv.width = Math.round(cssW * dpr); cv.height = Math.round(h * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var padL = 36, padR = 6, padT = 14, padB = 4, plotW = cssW - padL - padR, plotH = h - padT - padB;
@@ -2060,7 +2095,7 @@
     var cv = $('#view-sim [data-sim="hist"]');
     if (!cv || !sv.S) return;
     if (sv.P.method === 'GFP-F') { drawLoadChart(cv); return; }
-    var hst = sv.S.hist, cssW = Math.max(240, cv.parentNode.clientWidth || 600), h = 46, dpr = root.devicePixelRatio || 1;
+    var hst = viewS().hist, cssW = Math.max(240, cv.parentNode.clientWidth || 600), h = 46, dpr = root.devicePixelRatio || 1;
     cv.style.height = h + 'px'; cv.width = Math.round(cssW * dpr); cv.height = Math.round(h * dpr);
     var ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     var C = sv.colors, N = 64, w = cssW / N, m = sv.P.method;
@@ -2086,7 +2121,7 @@
   }
 
   function renderStats(res) {
-    var P = sv.P, S = sv.S, m = P.method, u = unitName(P), h = '';
+    var P = sv.P, S = viewS(), m = P.method, u = unitName(P), h = '';
     var dev = S.cumSent - S.cumNom;
     if (res.noJc) {
       var bk = res.blk;
@@ -2125,7 +2160,8 @@
     var st = $('#view-sim [data-sim="stats"]'); if (st) st.innerHTML = h;
     renderLoad(res);
     var fn = $('#view-sim [data-sim="frameno"]');
-    if (fn) fn.textContent = (P.mf > 1 ? 'đa khung #' : 'khung #') + S.k + (P.periodUs ? ' · chu kỳ thật ' + n(P.periodUs, 3) + ' µs' : '');
+    if (fn) fn.textContent = (P.mf > 1 ? 'đa khung #' : 'khung #') + S.k + (sv.view ? ' (xem lại · mới nhất #' + sv.S.k + ')' : '') + (P.periodUs ? ' · chu kỳ thật ' + n(P.periodUs, 3) + ' µs' : '');
+    var bk = $('#view-sim [data-sact="back"]'); if (bk) bk.disabled = !(sv.hpos > 0);
     var gc = $('#view-sim [data-sim="gridcap"]');
     if (gc) gc.textContent = n(m === 'IMP' ? P.blocksExact : P.cap, m === 'IMP' && !P.toy ? 2 : 0) + ' ' + u + ' tải mỗi khung' + (P.toy ? ' (đồ chơi)' : '');
   }
@@ -2136,7 +2172,7 @@
   function renderLoad(res) {
     var el = $('#view-sim [data-sim="meterv"]');
     if (!el || !sv.S || !res) return;
-    var P = sv.P, m = P.method, N = sv.st.avgN || 32, ls = loadStats(sv.S, N), p = params(), cap = P.order.length, h;
+    var P = sv.P, m = P.method, N = sv.st.avgN || 32, ls = loadStats(viewS(), N), p = params(), cap = P.order.length, h;
     var load = fmtN(+p.load || 0, 0), f1 = function (x) { return fmtN(x, 1) + ' %'; };
     if (m === 'GFP-F') {
       var k = gfpExpected(P, p), d = ls.avg - k;
@@ -2191,18 +2227,69 @@
       : 'ΣCnD không dùng ở kịch bản này (từ GMP chỉ ' + J.m + ' bit = n, không còn phần lẻ dưới một từ) nên JC4–JC6 toàn 0.';
     var grp = function (l) { return /^C\d/.test(l) ? 'c' : l === 'II' || l === 'DI' ? 'i' : /^D/.test(l) ? 'd' : /^crc/.test(l) ? 'k' : 'r'; };
     var inv = J.inverted ? ((P.sc.gmp.iiDi || []).filter(function (x) { return x.change === J.change; })[0] || {}).invert || '' : '';
+    var fl = sv.jcFlip || {}, nFl = Object.keys(fl).length;
     var rows = J.bytes.map(function (b, bi) {
       var cells = b.bits.map(function (v, i) {
-        var l = b.lab[i], ci = /^C(\d+)$/.exec(l), isInv = ci && inv.charAt(+ci[1] - 1) === 'I';
-        return '<td class="sim-jb sim-jb--' + grp(l) + (isInv ? ' is-inv' : '') + '" title="bit ' + (i + 1) + ': ' + esc(l) + (isInv ? ' (đảo)' : '') + '"><b>' + v + '</b><small>' + esc(l) + '</small></td>';
+        var l = b.lab[i], ci = /^C(\d+)$/.exec(l), isInv = ci && inv.charAt(+ci[1] - 1) === 'I', bad = !!fl[bi + ':' + i], lv = bad ? 1 - v : v;
+        return '<td class="sim-jb sim-jb--' + grp(l) + (isInv ? ' is-inv' : '') + (bad ? ' is-err' : '') + '"><button type="button" data-sact="jcflip" data-jb="' + bi + '" data-jk="' + i + '" aria-pressed="' + bad + '" title="' +
+          esc(b.name + ' bit ' + (i + 1) + ': ' + l + (isInv ? ' (đảo theo Bảng D.2)' : '') + (bad ? ' — LỖI: phát ' + v + ', trên đường thành ' + lv + '. Bấm để bỏ lỗi' : ' — bấm để gây lỗi bit này')) + '"><b>' + lv + '</b><small>' + esc(l) + '</small></button></td>';
       }).join('');
       var mean = ['Cm bit 1–8', 'Cm bit 9–14 + II, DI', 'CRC-8 trên JC1–JC2', 'RES + ΣCnD D1–D5', 'RES + ΣCnD D6–D10', 'RES + CRC-5 trên D1–D10'][bi];
       return '<tr><th scope="row">' + b.name + '<small>h' + b.row + ' c' + b.col + '</small></th>' + cells + '<td class="sim-jbm">' + mean + '</td></tr>';
     }).join('');
+    var pre = [['1', '1 bit ở JC1'], ['2', '1 bit JC1 + 1 bit JC2'], ['3', 'Chỉ hỏng JC3 (CRC)'], ['4', 'II và DI'], ['5', '1 bit ΣCnD']].map(function (x) {
+      return '<button type="button" class="btn btn--sm" data-sact="jcpre" data-p="' + x[0] + '">' + x[1] + '</button>'; }).join('');
     return '<h3 class="sim-jbt">Soi 6 byte JC của ' + mf + ' này (bit 1 = MSB, gửi trước)</h3>' +
       '<p class="calc-small">JC của ' + mf + ' này báo Cm cho ' + mf + ' <b>sau</b>. ' + head + ' JC3 = CRC-8 (x⁸ + x³ + x² + 1) tính trên 16 bit JC1–JC2. ' + cnd + ' JC6 = CRC-5 (x⁵ + x + 1) trên D1–D10.</p>' +
       '<div class="tbl-wrap"><table class="sim-jbtbl"><tbody>' + rows + '</tbody></table></div>' +
-      '<p class="muted calc-small">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này.</p>';
+      '<div class="toolbar sim-jbbar"><span class="toolbar-label">Gây lỗi trên đường truyền: bấm ô bit, hoặc</span>' + pre +
+        (nFl ? '<button type="button" class="btn btn--sm" data-sact="jcclear">' + ico('x', { size: 14 }) + 'Xoá ' + nFl + ' lỗi</button>' : '') + '</div>' +
+      jcSinkHtml(P, J, fl) +
+      '<p class="muted calc-small">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8, luật đầu thu), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này. Lỗi chỉ áp cho ' + mf + ' đang xem; sang ' + mf + ' khác là hết.</p>';
+  }
+
+  /** Mẫu lỗi có sẵn: byte:bit cần đảo. */
+  var JC_PRESET = { '1': ['0:7'], '2': ['0:7', '1:4'], '3': ['2:0', '2:5'], '4': ['1:6', '1:7'], '5': ['4:7'] };
+
+  /** Khối "Phía thu": CRC (phần dư), quyết định theo Annex D.3, hậu quả ở khung sau. */
+  function jcSinkHtml(P, J, fl) {
+    var R = MapSim.gmpJcSink(J, fl, P.Pw, (P.sc.gmp || {}).iiDi), mf = P.mf > 1 ? 'đa khung' : 'khung';
+    var anyCm = Object.keys(fl).some(function (k) { return +k.split(':')[0] < 3; });
+    var anyD = Object.keys(fl).some(function (k) { var a = k.split(':'); return +a[0] >= 3 && +a[1] >= 3; });
+    var anyRes = Object.keys(fl).some(function (k) { var a = k.split(':'); return +a[0] >= 3 && +a[1] < 3; });
+    var good = function (ok) { return ok ? '<b class="sim-ok">tốt</b>' : '<b class="sim-bad">LỖI</b>'; };
+    var rxC = R.rx[0].concat(R.rx[1].slice(0, 6)).join(''), cmv = parseInt(rxC, 2), st = [];
+    st.push('CRC-8: chia 24 bit JC1 JC2 JC3 nhận được cho x⁸ + x³ + x² + 1 → dư <code>' + R.crc8.join('') + '</code> → ' + good(R.crc8Ok) + (R.crc8Ok ? ' (dư 0)' : ' (dư khác 0)') +
+      (R.crc8Ok && anyCm ? ' <span class="sim-bad">— lỗi lọt qua CRC: mẫu lỗi chia hết cho g(x), hiếm nhưng có thể xảy ra</span>' : '') + '.');
+    var cmp = function (k, ch) { return ch ? 'khớp mẫu <b>' + (ch === '0' ? 'không đổi' : ch) + '</b>' : '<b class="sim-bad">không khớp mẫu nào</b>'; };
+    var dl = { '0': 0, '+1': 1, '−1': -1, '+2': 2, '−2': -2 };
+    if (R.path === 'accept') st.push('CRC tốt và II = DI = ' + R.ii + ' → nhận thẳng C1…C14 = <code>' + rxC + '</code> = <b>' + cmv + '</b>' + (R.ii ? ' (giá trị mới)' : '') + '.');
+    else if (R.path === 'incdec') st.push('CRC tốt nhưng II ≠ DI → so C1…C14 với Cm đang giữ (' + J.prevCm + '): các bit khác nhau khớp mẫu <b>' + R.chg + '</b> của Bảng D.2 → Cm = ' + J.prevCm + ' ' + (R.cmRx >= J.prevCm ? '+ ' : '− ') + Math.abs(R.cmRx - J.prevCm) + ' = <b>' + R.cmRx + '</b>.');
+    else if (R.path === 'nomatch') st.push('CRC tốt, II ≠ DI nhưng các bit khác Cm đang giữ không khớp hàng nào của Bảng D.2 → giữ Cm ' + J.prevCm + ', <b class="sim-bad">dò lại đồng bộ</b>.');
+    else {
+      st.push('CRC sai → không tin cả JC1–JC2, đem từng byte so với Cm đang giữ (' + J.prevCm + '): JC1 (C1–C8) ' + cmp(1, R.m1) + '; JC2 (C9–C14, II, DI) ' + cmp(2, R.m2) + '.');
+      if (R.path === 'both') st.push('Cả JC1 và JC2 cùng chỉ báo <b>' + (R.m1 === '0' ? 'không đổi' : R.m1) + '</b> → nhận → Cm = <b>' + R.cmRx + '</b>.');
+      else if (R.path === 'jc1' || R.path === 'jc2') { var ch = R.path === 'jc1' ? R.m1 : R.m2; st.push('Chỉ ' + (R.path === 'jc1' ? 'JC1' : 'JC2') + ' còn mẫu hợp lệ → nhận chỉ báo của nó (' + (ch === '0' ? 'không đổi' : ch) + ') → Cm = ' + J.prevCm + (dl[ch] ? (dl[ch] > 0 ? ' + ' : ' − ') + Math.abs(dl[ch]) : '') + ' = <b>' + R.cmRx + '</b>.'); }
+      else if (R.path === 'conflict') st.push('JC1 và JC2 khớp hai mẫu khác nhau → giữ Cm ' + J.prevCm + ' và <b class="sim-bad">dò lại đồng bộ</b> (chuẩn cũng cho phép dùng CRC để chọn byte đúng).');
+      else st.push('Không byte nào còn mẫu hợp lệ → giữ Cm ' + J.prevCm + ' và <b class="sim-bad">dò lại đồng bộ</b>.');
+    }
+    var res = R.ok ? (R.sync ? '<b class="sim-ok">Đầu thu dùng Cm = ' + R.cmRx + ', đúng Cm nguồn báo</b> → ' + mf + ' sau đọc đúng cả ' + P.Pw + ' vị trí.' + (!R.crc8Ok ? ' CRC sai mà vẫn cứu được: đầu thu đã biết Cm cũ, còn nguồn chỉ được đổi Cm theo mẫu đảo của Bảng D.2, mẫu này trải trên cả JC1 (C1–C8) lẫn JC2 (C9–C14 + II, DI). Chỉ cần một byte còn nguyên mẫu hợp lệ là đủ biết nguồn giữ, tăng hay giảm Cm.' : '')
+        : '<b>Cm vẫn đúng (' + R.cmRx + ')</b> vì lần này Cm không đổi, nhưng đầu thu đã <b class="sim-bad">mất đồng bộ JC</b>, phải dò lại ở các ' + mf + ' sau (Hình D.7/D.8).')
+      : '<b class="sim-bad">Đầu thu dùng Cm = ' + R.cmRx + ' trong khi nguồn dùng ' + J.cm + '</b> → ở ' + mf + ' sau đầu thu coi sai loại <b>' + R.misread + ' / ' + P.Pw + '</b> vị trí (dữ liệu ↔ chèn): client ' + (R.cmRx < J.cm ? 'mất' : 'nhận thừa') + ' ' + Math.abs(R.cmRx - J.cm) * P.wb + ' byte, và mọi byte sau vị trí sai đầu tiên bị trượt trong ' + mf + ' đó. Các ' + mf + ' sau đọc đúng vị trí nhưng luồng client đã lệch ' + Math.abs(R.cmRx - J.cm) * P.wb + ' byte, nên bên client mất khoá (vd. khoá khối 66B của 100GBASE-R, khung ODU0 của ODTU) và báo lỗi. Nếu ' + mf + ' sau lại là tăng/giảm, đầu thu cộng trên Cm sai nên lỗi kéo dài tới khi nhận được một ' + mf + ' II = DI có CRC tốt.';
+    st.push(res);
+    var c5 = 'CRC-5: chia 15 bit (D1–D10 + CRC-5) cho x⁵ + x + 1 → dư <code>' + R.crc5.join('') + '</code> → ' + good(R.crc5Ok) + '.' +
+      (!R.crc5Ok ? ' Không tin ΣCnD ' + mf + ' này: chỉ mất thông tin pha để khôi phục đồng hồ client mịn, <b>dữ liệu không hỏng</b> (Cm nằm ở JC1–JC3); vì ΣCnD là giá trị tích luỹ nên ' + mf + ' sau tự hồi phục (§19.4).' : anyD ? ' <span class="sim-bad">— lỗi lọt qua CRC-5</span>.' : '') +
+      (anyRes ? ' Bit RES (bit 1–3 của JC4–JC6) không được CRC-5 che, đầu thu bỏ qua.' : '');
+    var strip = '';
+    if (P.Pw <= 400) {                                  // shortcut: chỉ vẽ dải vị trí khi P nhỏ (OPU4 190 từ); P lớn chỉ ghi số đếm
+      for (var j = 1; j <= P.Pw; j++) {
+        var d0 = (j * J.cm) % P.Pw < J.cm, d1 = (j * R.cmRx) % P.Pw < R.cmRx;
+        strip += '<i class="' + (d0 !== d1 ? 'x' : d0 ? 'd' : 's') + '" title="từ ' + j + ': nguồn ' + (d0 ? 'dữ liệu' : 'chèn') + ', đầu thu đọc ' + (d1 ? 'dữ liệu' : 'chèn') + '"></i>';
+      }
+      strip = '<div class="sim-jbstrip" role="img" aria-label="' + P.Pw + ' vị trí của ' + mf + ' sau theo Cm đầu thu">' + strip + '</div>' +
+        '<p class="muted calc-small"><span class="sim-jbkey d"></span> dữ liệu đọc đúng · <span class="sim-jbkey s"></span> chèn đọc đúng · <span class="sim-jbkey x"></span> đọc nhầm — ' + P.Pw + ' từ của ' + mf + ' sau theo Cm đầu thu.</p>';
+    }
+    return '<div class="sim-jbsink' + (R.ok && R.sync ? '' : ' is-bad') + '"><h4>Phía thu' + (Object.keys(fl).length ? '' : ' (chưa có lỗi)') + '</h4><ol>' + st.map(function (x) { return '<li>' + x + '</li>'; }).join('') + '<li>' + c5 + '</li></ol>' + strip + '</div>';
   }
 
   function renderLegend(cells, toy) {
@@ -2234,16 +2321,30 @@
     renderStats(sv.last); renderOh(sv.last); renderLegend(sv.last.cells, false);
     var lg = $('#view-sim [data-sim="log"]'); if (lg) lg.innerHTML = logHtml(sv.realLog, 20);
   }
+  // Lịch sử khung (chế độ Thực tế): lùi/tiến chỉ xem lại kết quả đã tính; sv.view = bản chụp S đang xem (null = khung mới nhất)
+  var HIST_MAX = 200;
+  function viewS() { return sv.view || sv.S; }
+  function snapS(S) { var o = {}; for (var k in S) o[k] = S[k]; ['hist', 'fh', 'dh'].forEach(function (k) { if (S[k]) o[k] = S[k].slice(); }); return o; }
+  function showHist(i) {
+    var h = sv.hist[i]; if (!h) return;
+    sv.hpos = i; sv.last = h.last; sv.realLog = h.log.slice(); sv.view = i === sv.hist.length - 1 ? null : h.S; sv.jcFlip = {};
+    paintReal();
+  }
   function tickReal() {
     if (!sv.active || !sv.S) return;
+    if (sv.hpos < sv.hist.length - 1) { showHist(sv.hpos + 1); return; }
     sv.last = step(sv.S, params());
     sv.realLog.unshift({ text: describe(sv.P, sv.last), kind: logKind(sv.P, sv.last) });
     if (sv.realLog.length > 20) sv.realLog.pop();
+    sv.hist.push({ last: sv.last, S: snapS(sv.S), log: sv.realLog.slice() });
+    if (sv.hist.length > HIST_MAX) sv.hist.shift();
+    sv.hpos = sv.hist.length - 1; sv.view = null; sv.jcFlip = {};
     if (root.requestAnimationFrame) root.requestAnimationFrame(paintReal); else paintReal();
   }
+  function backReal() { setRunning(false); if (sv.hpos > 0) showHist(sv.hpos - 1); }
   function resetReal() {
     sv.S = create(sv.P, 12345);
-    sv.realLog = [];
+    sv.realLog = []; sv.hist = []; sv.hpos = -1; sv.view = null;
     tickReal();
   }
 
@@ -2298,6 +2399,20 @@
       var a = b.getAttribute('data-sact');
       if (a === 'run') setRunning(!sv.running);
       else if (a === 'step') stepOnce();
+      else if (a === 'back') backReal();
+      else if (a === 'jcflip' || a === 'jcpre' || a === 'jcclear') {
+        var key = b.getAttribute('data-jb') + ':' + b.getAttribute('data-jk');
+        if (a === 'jcflip') { if (sv.jcFlip[key]) delete sv.jcFlip[key]; else sv.jcFlip[key] = true; }
+        else if (a === 'jcpre') { sv.jcFlip = {}; (JC_PRESET[b.getAttribute('data-p')] || []).forEach(function (k) { sv.jcFlip[k] = true; }); }
+        else sv.jcFlip = {};
+        setRunning(false);
+        var jb = $('#view-sim [data-sim="jcbits"]');
+        if (jb && sv.last) {
+          jb.innerHTML = jcBitsHtml(sv.P, sv.last);
+          var f = a === 'jcflip' ? $('[data-sact="jcflip"][data-jb="' + key.split(':')[0] + '"][data-jk="' + key.split(':')[1] + '"]', jb) : $('[data-sact="' + a + '"]' + (a === 'jcpre' ? '[data-p="' + b.getAttribute('data-p') + '"]' : ''), jb);
+          if (f) f.focus();
+        }
+      }
       else if (a === 'zoomfs') zoomToFs();
       else if (a === 'zoom') openZoom();
       else if (a === 'unzoom') closeZoom();

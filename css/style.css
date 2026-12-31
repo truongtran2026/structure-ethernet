@@ -1177,6 +1177,25 @@ summary:hover { color: var(--accent); }
 .sim-jb--r { color: var(--muted); }
 .sim-jb.is-inv b { text-decoration: underline 3px var(--sim-bad); text-underline-offset: 3px; }
 .sim-jbm { font-size: var(--fs-xs); color: var(--muted); padding-left: 8px; white-space: nowrap; }
+.sim-jb { padding: 0; }
+.sim-jb button { all: unset; box-sizing: border-box; display: block; width: 100%; padding: 3px 2px; cursor: pointer; border-radius: inherit; text-align: center; }
+.sim-jb button:hover { box-shadow: inset 0 0 0 2px var(--border-strong); }
+.sim-jb button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sim-jb.is-err { border-color: var(--sim-bad); box-shadow: 0 0 0 2px var(--sim-bad); }
+.sim-jb.is-err b { color: var(--sim-bad); }
+.sim-jbbar { flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.sim-jbsink { border: 1px solid var(--border); border-left: 4px solid var(--sim-data2); border-radius: var(--r-ctl); padding: var(--s2) var(--s3); background: var(--surface); margin-bottom: 6px; }
+.sim-jbsink.is-bad { border-left-color: var(--sim-bad); }
+.sim-jbsink h4 { margin: 0 0 4px; font-size: var(--fs-md); }
+.sim-jbsink ol { margin: 0 0 6px; padding-left: 1.3em; line-height: 1.55; font-size: var(--fs-sm); }
+.sim-ok { color: var(--add); }
+.sim-bad { color: var(--err); }
+.sim-jbstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(6px, 1fr)); gap: 1px; margin: 4px 0; }
+.sim-jbstrip i, .sim-jbkey { display: block; height: 14px; border-radius: 2px; }
+.sim-jbkey { display: inline-block; width: 12px; height: 10px; vertical-align: -1px; }
+.sim-jbstrip .d, .sim-jbkey.d { background: var(--sim-data); }
+.sim-jbstrip .s, .sim-jbkey.s { background: var(--sim-gstuff); }
+.sim-jbstrip .x, .sim-jbkey.x { background: var(--text); }
 .sim-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); }
 .sim-sw { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-cell); vertical-align: -2px; border: 1px solid var(--border); }
 .sim-timeline { display: flex; flex-direction: column; gap: 4px; }
