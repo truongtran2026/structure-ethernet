@@ -761,7 +761,17 @@
       path: path, chg: chg || null, cmRx: cmRx, ok: cmRx === J.cm, sync: sync, cndOk: crc5Ok, misread: mis };
   }
 
-  var api = { T: T, TYPE_INFO: TYPE_INFO, gmpJcSink: gmpJcSink, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes, crcBits: crcBits, gmpJcBytes: gmpJcBytes,
+  /**
+   * Phép chia dài modulo 2 (như trên giấy): bits = bit dữ liệu (đã kèm deg số 0 hoặc kèm CRC nhận được), g = bit của g(x) từ x^deg xuống x⁰.
+   * Mỗi bước: vị trí bit 1 cao nhất còn lại → XOR g(x) đặt dưới nó. Trả { steps: [{ at, before }], after, rem }.
+   */
+  function crcDivSteps(bits, g) {
+    var a = bits.slice(), deg = g.length - 1, steps = [];
+    for (var i = 0; i + deg < a.length; i++) if (a[i]) { steps.push({ at: i, before: a.join('') }); for (var j = 0; j <= deg; j++) a[i + j] ^= g[j]; }
+    return { steps: steps, after: a.join(''), rem: a.slice(a.length - deg) };
+  }
+
+  var api = { T: T, TYPE_INFO: TYPE_INFO, gmpJcSink: gmpJcSink, crcDivSteps: crcDivSteps, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes, crcBits: crcBits, gmpJcBytes: gmpJcBytes,
     blockStarts: blockStarts, blockAtByte: blockAtByte, gmpDataCount: gmpDataCount, gmpStuffPositions: gmpStuffPositions, gmpRange: gmpRange, ppmRatio: ppmRatio, methodOf: methodOf,
     describe: describe, logKind: logKind, fmtN: fmtN, unitName: unitName, gfpExpected: gfpExpected, loadStats: loadStats, toyDimOpt: toyDimOpt, TOY_DIMS: TOY_DIMS };
   root.MapSim = api;
@@ -2244,8 +2254,46 @@
       '<div class="tbl-wrap"><table class="sim-jbtbl"><tbody>' + rows + '</tbody></table></div>' +
       '<div class="toolbar sim-jbbar"><span class="toolbar-label">Gây lỗi trên đường truyền: bấm ô bit, hoặc</span>' + pre +
         (nFl ? '<button type="button" class="btn btn--sm" data-sact="jcclear">' + ico('x', { size: 14 }) + 'Xoá ' + nFl + ' lỗi</button>' : '') + '</div>' +
-      jcSinkHtml(P, J, fl) +
+      jcSinkHtml(P, J, fl) + crcHowHtml(J, fl) +
       '<p class="muted calc-small">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8, luật đầu thu), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này. Lỗi chỉ áp cho ' + mf + ' đang xem; sang ' + mf + ' khác là hết.</p>';
+  }
+
+  /**
+   * "Cách tính CRC": phép chia dài của khung đang xem — phía phát (dữ liệu + số 0 → dư = CRC) và phía thu (bit nhận được → dư phải 0).
+   * Bit bị gây lỗi tô đỏ trong dòng đầu của phía thu.
+   */
+  function crcHowHtml(J, fl) {
+    var rx = J.bytes.map(function (b, bi) { return b.bits.map(function (v, k) { return fl[bi + ':' + k] ? 1 - v : v; }); });
+    var G8 = [1, 0, 0, 0, 0, 1, 1, 0, 1], G5 = [1, 0, 0, 0, 1, 1];
+    // dòng chia: chèn khoảng trắng tại `cut` (ranh dữ liệu | CRC) cho dễ nhìn; `bad` = chỉ số bit lỗi (tô đỏ dòng đầu)
+    function div(bits, g, cut, lab, bad) {
+      var D = MapSim.crcDivSteps(bits, g), N = bits.length, deg = g.length - 1, out = [];
+      var fmt = function (str, mark) {
+        var h = ''; for (var i = 0; i < N; i++) { if (i === cut) h += ' '; var c = str.charAt(i) || ' '; h += mark && mark.indexOf(i) >= 0 && c !== ' ' ? '<span class="sim-crcbad">' + c + '</span>' : c; } return h; };
+      var gl = function (at) { var t = ''; for (var i = 0; i < N; i++) t += i >= at && i <= at + deg ? String(g[i - at]) : ' '; return t; };
+      D.steps.forEach(function (st, k) {
+        out.push(fmt(st.before, k === 0 ? bad : null) + (k === 0 ? '   ← ' + lab : ''));
+        out.push('<span class="sim-crcg">' + fmt(gl(st.at)) + '</span>  ⊕ bậc ' + (N - 1 - st.at));
+      });
+      if (!D.steps.length) out.push(fmt(bits.join(''), bad) + '   ← ' + lab + ' (toàn 0, không cần XOR)');
+      out.push(fmt(D.after) + '   ← dư = ' + D.rem.join(''));
+      return { pre: '<pre class="sim-crcpre">' + out.join('\n') + '</pre>', rem: D.rem.join(''), n: D.steps.length };
+    }
+    var badIdx = function (bytes, from, off) { var o = []; Object.keys(fl).forEach(function (k) { var a = k.split(':').map(Number), bi = bytes.indexOf(a[0]); if (bi >= 0 && a[1] >= from) o.push(bi * (8 - from) + a[1] - from + (off || 0)); }); return o; };
+    var m8 = J.bytes[0].bits.concat(J.bytes[1].bits), tx8 = div(m8.concat([0, 0, 0, 0, 0, 0, 0, 0]), G8, 16, 'JC1 JC2 + 8 số 0', null);
+    var rx8 = div(rx[0].concat(rx[1], rx[2]), G8, 16, 'JC1 JC2 JC3 nhận được', badIdx([0, 1, 2], 0));
+    var d10 = J.bytes[3].bits.slice(3).concat(J.bytes[4].bits.slice(3)), tx5 = div(d10.concat([0, 0, 0, 0, 0]), G5, 10, 'D1–D10 + 5 số 0', null);
+    var rx5 = div(rx[3].slice(3).concat(rx[4].slice(3), rx[5].slice(3)), G5, 10, 'D1–D10 + CRC-5 nhận được', badIdx([3, 4, 5], 3));
+    var verdict = function (r) { return r.rem.indexOf('1') < 0 ? '<b class="sim-ok">dư 0 → chấp nhận</b>' : '<b class="sim-bad">dư ≠ 0 → có lỗi</b>'; };
+    var box = function (key, title, g, tx, rx, crcName) {
+      return '<details class="sim-crchow" data-crc="' + key + '"' + (sv.crcOpen && sv.crcOpen[key] ? ' open' : '') + '><summary>' + title + '</summary>' +
+        '<p class="calc-small">Đa thức sinh <b>g(x) = ' + g + '</b> do chuẩn quy định sẵn: <b>mọi khung, mọi thiết bị dùng cùng một g(x)</b>, không gửi kèm. Thứ đổi theo từng khung là đa thức dữ liệu M(x) (mỗi bit là một hệ số, MSB = bậc cao nhất). Cộng/trừ là XOR, không có nhớ. Cách đọc: mỗi dòng <span class="sim-crcg">xanh</span> là g(x) đặt dưới bit 1 cao nhất còn lại (⊕ bậc k = bit đó ứng với x<sup>k</sup>), XOR xong được dòng kế tiếp; lặp tới khi chỉ còn phần dư bên phải dấu cách.</p>' +
+        '<div class="sim-crcduo"><div><h5>Phía phát: tạo ' + crcName + '</h5>' + tx.pre + '<p class="calc-small">Phần dư <code>' + tx.rem + '</code> chính là ' + crcName + ' được gửi đi (' + tx.n + ' lần XOR).</p></div>' +
+        '<div><h5>Phía thu: chia lại bit nhận được</h5>' + rx.pre + '<p class="calc-small">' + verdict(rx) + (Object.keys(fl).length ? ' (bit đỏ = bit bị gây lỗi)' : '') + '. Gửi kèm phần dư làm cả chuỗi chia hết cho g(x), nên không lỗi thì dư luôn 0.</p></div></div>' +
+        '<p class="muted calc-small">Trong mạch thật, phép chia này là một thanh ghi dịch ' + (g.indexOf('x⁸') >= 0 ? 8 : 5) + ' flip-flop có cổng XOR đặt đúng ở các số hạng của g(x) (LFSR): bit vào từng nhịp clock, hết dữ liệu thì thanh ghi chứa phần dư. Ở tốc độ cao dùng bản song song (mỗi bit CRC = XOR một nhóm bit cố định, G.709 Phụ lục VI).</p></details>';
+    };
+    return box('c8', 'Cách tính CRC-8 (JC3) từng bước — phép chia đa thức', 'x⁸ + x³ + x² + 1 (bit 1 0000 1101)', tx8, rx8, 'JC3') +
+      box('c5', 'Cách tính CRC-5 (JC6) từng bước', 'x⁵ + x + 1 (bit 10 0011)', tx5, rx5, 'CRC-5');
   }
 
   /** Mẫu lỗi có sẵn: byte:bit cần đảo. */
@@ -2388,6 +2436,8 @@
   }
   function onClick(e) {
     if (!sv.active) return;
+    var cs = e.target.closest && e.target.closest('details.sim-crchow > summary');
+    if (cs) { var dt = cs.parentNode; sv.crcOpen = sv.crcOpen || {}; sv.crcOpen[dt.getAttribute('data-crc')] = !dt.open; return; } // nhớ mở/đóng qua các lần vẽ lại
     var lk = e.target.closest && e.target.closest('[data-simlab]');
     if (lk) { seedLab(lk.getAttribute('data-simlab'), lk.getAttribute('data-simunit')); return; } // rồi để liên kết #lab/… chạy
     var cl = e.target.closest && e.target.closest('[data-simcm]');

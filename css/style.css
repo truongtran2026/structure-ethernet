@@ -1190,6 +1190,15 @@ summary:hover { color: var(--accent); }
 .sim-jbsink ol { margin: 0 0 6px; padding-left: 1.3em; line-height: 1.55; font-size: var(--fs-sm); }
 .sim-ok { color: var(--add); }
 .sim-bad { color: var(--err); }
+/* Cách tính CRC: phép chia dài phía phát / phía thu */
+.sim-crchow { border: 1px solid var(--border); border-radius: var(--r-ctl); padding: 6px 10px; margin: 6px 0; background: var(--surface); }
+.sim-crchow > summary { cursor: pointer; font-weight: 600; font-size: var(--fs-sm); }
+.sim-crchow p { margin: 6px 0; }
+.sim-crcduo { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px; }
+.sim-crcduo h5 { margin: 4px 0; font-size: var(--fs-sm); }
+.sim-crcpre { margin: 0; padding: 8px 10px; background: var(--accent-soft); border-left: 4px solid var(--accent); border-radius: var(--r-ctl); font-family: var(--mono); font-size: var(--fs-sm); line-height: 1.45; overflow-x: auto; white-space: pre; }
+.sim-crcg { color: var(--accent); }
+.sim-crcbad { color: var(--err); font-weight: 700; text-decoration: underline; }
 .sim-jbstrip { display: grid; grid-template-columns: repeat(auto-fill, minmax(6px, 1fr)); gap: 1px; margin: 4px 0; }
 .sim-jbstrip i, .sim-jbkey { display: block; height: 14px; border-radius: 2px; }
 .sim-jbkey { display: inline-block; width: 12px; height: 10px; vertical-align: -1px; }
