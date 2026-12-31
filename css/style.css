@@ -1177,6 +1177,12 @@ summary:hover { color: var(--accent); }
 .sim-jcdot { color: var(--muted); }
 .sim-jckey { margin: 0; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); font-size: var(--fs-xs); color: var(--muted); }
 .sim-jckey span { display: inline-flex; align-items: center; gap: var(--s1); white-space: nowrap; }
+.sim-jcquick { margin-top: var(--s2); border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--r-ctl); background: var(--accent-soft); padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
+.sim-jcquick table { width: 100%; border-collapse: collapse; margin: 4px 0; }
+.sim-jcquick th, .sim-jcquick td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--border); vertical-align: top; }
+.sim-jcquick th { font-size: var(--fs-xs); color: var(--muted); font-weight: 600; }
+.sim-jcquick td:first-child { white-space: nowrap; font-weight: 600; }
+.sim-jcquick p { margin: 4px 0 0; line-height: 1.5; }
 .sim-jckey i.sim-jb { display: inline-block; min-width: 0; width: 14px; height: 12px; }
 .sim-jbinv { font-family: var(--mono); font-weight: 700; color: var(--text); text-decoration: underline 3px var(--sim-bad); text-underline-offset: 3px; }
 .sim-jctabs { align-self: flex-start; }

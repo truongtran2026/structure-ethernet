@@ -2278,7 +2278,13 @@
         '<div class="toolbar sim-jbbar"><span class="toolbar-label">Gây lỗi trên đường truyền: bấm ô bit, hoặc</span>' + pre +
           (nFl ? '<button type="button" class="btn btn--sm" data-sact="jcclear">' + ico('x', { size: 14 }) + 'Xoá ' + nFl + ' lỗi</button>' : '') + '</div></div>' +
       '<div class="sim-jcright"><p class="sim-jcsum' + (nFl || rxBad ? ' is-bad' : '') + '">' + sum.join('<span class="sim-jcdot" aria-hidden="true"> · </span>') + '</p>' +
-        '<p class="sim-jckey">' + key + '</p></div></div>' +
+        '<p class="sim-jckey">' + key + '</p>' +
+        // đọc nhanh: hai nhóm trường, mỗi nhóm một CRC gác — CRC không mang tin, chỉ kiểm nhận đúng
+        '<div class="sim-jcquick"><b>Đọc nhanh: hai nhóm, hai CRC</b><table><thead><tr><th scope="col">Byte</th><th scope="col">Mang gì</th><th scope="col">CRC gác</th><th scope="col">Hỏng thì</th></tr></thead><tbody>' +
+          '<tr><td>JC1–JC2</td><td><b>Cm</b> + II/DI: số từ dữ liệu của ' + mf + ' sau</td><td>CRC-8 (JC3)</td><td>có thể đọc sai dữ liệu</td></tr>' +
+          '<tr><td>JC4–JC5</td><td><b>ΣCnD</b>: byte lẻ đang chờ trong hàng đợi' + (J.cndUsed ? '' : ' (kịch bản này: toàn 0)') + '</td><td>CRC-5 (JC6)</td><td>chỉ rung đồng hồ, dữ liệu không hỏng</td></tr>' +
+        '</tbody></table><p>CRC không mang thông tin, chỉ để đầu thu kiểm "nhận đúng chưa". Hàng đợi đủ 1 từ (' + P.wb + ' byte) thì nguồn <b>tăng Cm thêm 1</b> (II = 1, báo ở JC1–JC2) để ' + mf + ' sau chở thêm từ đó; ΣCnD chỉ báo phần còn lẻ để đầu thu dựng đồng hồ mịn.</p></div>' +
+        '</div></div>' +
       '<div class="seg sim-jctabs" role="group" aria-label="Giải nghĩa 6 byte JC">' + tabs.map(function (t) {
         return '<button type="button" data-sact="jctab" data-tab="' + t[0] + '" aria-pressed="' + (t[0] === cur) + '">' + t[1] +
           (t[2] ? '<span class="sim-tabdot" title="có lỗi"></span>' : '') + '</button>'; }).join('') + '</div>' +
