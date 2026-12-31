@@ -295,10 +295,13 @@
     // 4. client đổ vào một chu kỳ
     var mw = gmp ? mWhy(p) : null;
     h.push(step(4, 'Client gửi tới bao nhiêu trong một chu kỳ',
-      'Trong T, client gửi f_client × T = ' + esc(n(r.bitsPer, 1)) + ' bit = <b>' + esc(n(r.bytesPer, 2)) + ' byte</b>.' +
+      'Mỗi giây client gửi f_client = ' + esc(n(r.clientBps, 0)) + ' bit (bước 1); một chu kỳ kéo dài T = ' + esc(Tus) + ' (bước 3). ' +
+        'Vậy trong một chu kỳ client gửi <b>f_client × T = ' + esc(n(r.clientBps, 0)) + ' × ' + esc(n(r.T * 1e6, 6)) + '·10⁻⁶ = ' + esc(n(r.bitsPer, 1)) + ' bit</b>, chia 8 được <b>' + esc(n(r.bytesPer, 2)) + ' byte</b>. ' +
+        'Tính cách khác, không qua T: chu kỳ có ' + esc(n(bits, 0)) + ' bit server, client nhanh/chậm hơn server theo tỉ lệ f_client / f_server, nên số bit client = ' + esc(n(bits, 0)) + ' × f_client / f_server (cùng kết quả).' +
         (gmp ? ' GMP đếm theo <b>từ m bit</b>. ' + (mw ? mw.say + '.' : 'm = ' + esc(n(p.gmp.m, 0)) + ' bit (' + esc(p.gmp.word) + ').') +
           ' Chia số bit cho m: <b>cm = ' + esc(n(r.cm, 3)) + ' từ</b> mỗi chu kỳ (số lẻ: trung bình, chưa phải số nguyên).' : ''),
-      ['bit/chu kỳ = f_client × T = ' + n(r.clientBps, 0) + ' bit/s × ' + Tus + ' = ' + n(r.bitsPer, 1) + ' bit',
+      ['bit/chu kỳ = f_client × T = ' + n(r.clientBps, 0) + ' bit/s × ' + n(r.T * 1e6, 6) + '·10⁻⁶ s = ' + n(r.bitsPer, 1) + ' bit',
+        'cách khác: bit/chu kỳ = bit server/chu kỳ × f_client / f_server = ' + n(bits, 0) + ' × ' + n(r.clientBps, 0) + ' / ' + n(r.serverBps, 0) + ' = ' + n(r.bitsPer, 1) + ' bit',
         'byte/chu kỳ = bit / 8 = ' + n(r.bitsPer, 1) + ' / 8 = ' + n(r.bytesPer, 3) + ' byte',
         gmp && mw ? mw.f : '',
         gmp ? 'cm = bit/chu kỳ / m = ' + n(r.bitsPer, 1) + ' / ' + n(p.gmp.m, 0) + ' = ' + n(r.cm, 3) + ' từ' : '']));
