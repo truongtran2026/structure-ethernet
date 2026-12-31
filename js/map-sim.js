@@ -684,7 +684,50 @@
     return '';
   }
 
-  var api = { T: T, TYPE_INFO: TYPE_INFO, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes,
+  /** CRC theo G.709 Annex D: bit MSB trước, M(x)·x^deg chia g(x), không đảo, khởi tạo 0. bits = mảng 0/1, poly = hệ số dưới x^deg. */
+  function crcBits(bits, deg, poly) {
+    var r = 0, top = 1 << (deg - 1), mask = (1 << deg) - 1;
+    bits.forEach(function (b) { var fb = ((r & top) ? 1 : 0) ^ b; r = (r << 1) & mask; if (fb) r ^= poly; });
+    var out = []; for (var i = deg - 1; i >= 0; i--) out.push((r >> i) & 1);
+    return out;
+  }
+  function toBits(v, L) { var o = []; for (var i = L - 1; i >= 0; i--) o.push(Math.floor(v / Math.pow(2, i)) % 2); return o; }
+  /**
+   * 6 byte JC của GMP (OPUk / ODTUk.ts, Cm 14 bit) cho JC khung này (báo Cm(t) = res.cmNext, Cm(t−1) = res.cm):
+   * JC1 = C1–C8, JC2 = C9–C14 II DI, JC3 = CRC-8 (x⁸+x³+x²+1) trên JC1–JC2 (§19.4, Annex D.3, Bảng D.2);
+   * JC4/JC5 bit 1–3 RES + D1–D5 / D6–D10 (ΣCnD, D1 = MSB), JC6 bit 1–3 RES + CRC-5 (x⁵+x+1) trên D1–D10 (Annex D.4.1).
+   * ΣCnD = phần client còn trong hàng đợi chưa đủ một từ, tính theo n bit: ⌊phần lẻ × m / n⌋; client không dùng → toàn 0.
+   * Trả null nếu không phải GMP 14 bit.
+   */
+  function gmpJcBytes(P, res) {
+    var g = P.sc && P.sc.gmp || {};
+    if (P.method !== 'GMP' || (P.cnBits || 14) !== 14 || res.cmNext == null) return null;
+    var cur = res.cmNext, prev = res.cm, d = cur - prev, key = d === 0 ? '0' : d === 1 ? '+1' : d === -1 ? '−1' : d === 2 ? '+2' : d === -2 ? '−2' : '> ±2';
+    var row = (g.iiDi || []).filter(function (x) { return x.change === key; })[0] || { ii: d ? 1 : 0, di: d ? 1 : 0, invert: '' };
+    var small = d !== 0 && Math.abs(d) <= 2, C = toBits(small ? prev : cur, 14);
+    if (small) C = C.map(function (b, i) { return row.invert.charAt(i) === 'I' ? 1 - b : b; });
+    var jc1 = C.slice(0, 8), jc2 = C.slice(8, 14).concat([row.ii, row.di]), jc3 = crcBits(jc1.concat(jc2), 8, 0x0D);
+    var used = g.cndUsed !== false, nb = +g.n || 8, rg = g.cndRange || [0, 1023];
+    var cnd = used ? Math.max(rg[0], Math.min(rg[1], Math.floor((res.buffer || 0) * (+g.m || 8) / nb + 1e-9))) : 0;
+    var D = toBits(cnd, 10), crc5 = crcBits(D, 5, 0x03);
+    var cc = g.jc && g.jc.cm && g.jc.cm.col || 16, dc = g.jc && g.jc.cnd && g.jc.cnd.col || 15;
+    var cL = function (a, b) { var o = []; for (var i = a; i <= b; i++) o.push('C' + i); return o; };
+    var dL = function (a, b) { var o = ['RES', 'RES', 'RES']; for (var i = a; i <= b; i++) o.push('D' + i); return o; };
+    var crcL = function (k, deg) { var o = []; for (var i = 1; i <= deg; i++) o.push('crc' + i); return (k ? ['RES', 'RES', 'RES'] : []).concat(o); };
+    return {
+      cm: cur, prevCm: prev, change: key, ii: row.ii, di: row.di, inverted: small, cnd: cnd, cndUsed: used, n: nb, m: +g.m || 8,
+      bytes: [
+        { name: 'JC1', col: cc, row: 1, bits: jc1, lab: cL(1, 8) },
+        { name: 'JC2', col: cc, row: 2, bits: jc2, lab: cL(9, 14).concat(['II', 'DI']) },
+        { name: 'JC3', col: cc, row: 3, bits: jc3, lab: crcL(0, 8) },
+        { name: 'JC4', col: dc, row: 1, bits: [0, 0, 0].concat(D.slice(0, 5)), lab: dL(1, 5) },
+        { name: 'JC5', col: dc, row: 2, bits: [0, 0, 0].concat(D.slice(5, 10)), lab: dL(6, 10) },
+        { name: 'JC6', col: dc, row: 3, bits: [0, 0, 0].concat(crc5), lab: crcL(1, 5) }
+      ]
+    };
+  }
+
+  var api = { T: T, TYPE_INFO: TYPE_INFO, rng: rng, listOf: listOf, prep: prep, prepToy: prepToy, create: create, step: step, countTypes: countTypes, crcBits: crcBits, gmpJcBytes: gmpJcBytes,
     blockStarts: blockStarts, blockAtByte: blockAtByte, gmpDataCount: gmpDataCount, gmpStuffPositions: gmpStuffPositions, gmpRange: gmpRange, ppmRatio: ppmRatio, methodOf: methodOf,
     describe: describe, logKind: logKind, fmtN: fmtN, unitName: unitName, gfpExpected: gfpExpected, loadStats: loadStats, toyDimOpt: toyDimOpt, TOY_DIMS: TOY_DIMS };
   root.MapSim = api;
@@ -1153,6 +1196,7 @@
         '<input type="range" min="0" max="1000" step="1" value="' + Math.round(sv.zoom * 1000) + '" data-sin="zoom" aria-label="Vị trí kính lúp"></div>' +
         '<canvas class="sim-zoom" data-sim="zoom" role="img" aria-label="Phóng to từng ô"></canvas>' +
         '<ul class="sim-legend" data-sim="legend"></ul>' +
+        (m === 'GMP' ? '<div class="sim-jcbits" data-sim="jcbits"></div>' : '') +
       '</section>';
     }
     html += '<div class="sim-side">' + controlsHtml(P, toy) + logBox() +
@@ -1955,7 +1999,14 @@
     if (blk) drawBlockRuler(ctx, blk, z.r * d.cols + z.c0, z.len, cw, hb, rulerH, C);
     var unit = unitName(sv.P);
     $('#view-sim [data-sim="zoomlbl"]').textContent = 'hàng ' + (z.r + 1) + ', ' + unit + ' ' + (z.c0 + 1) + '–' + (z.c0 + z.len) + ' của vùng tải' +
-      (sv.P.method === 'IMP' ? '' : ' (cột ' + (sv.P.col0 + z.c0) + '–' + (sv.P.col0 + z.c0 + z.len - 1) + ')') + ' — mỗi ô = 1 ' + unit;
+      (sv.P.method === 'IMP' ? '' : ' (cột ' + (sv.P.col0 + z.c0) + '–' + (sv.P.col0 + z.c0 + z.len - 1) + ')') + ' — mỗi ô = 1 ' + unit +
+      (sv.P.method === 'GMP' && sv.P.wb > 1 ? (function (P) {
+        // vị trí ô trong thứ tự lấp (bỏ qua FS) → số thứ tự từ GMP
+        if (!P._inv) { P._inv = new Int32Array(d.rows * d.cols).fill(-1); P.order.forEach(function (c, i) { P._inv[c] = i; }); }
+        var a = 1e9, b = -1;
+        for (var i = 0; i < z.len; i++) { var q = P._inv[z.r * d.cols + z.c0 + i]; if (q >= 0) { q = Math.floor(q / P.wb) + 1; a = Math.min(a, q); b = Math.max(b, q); } }
+        return b < 0 ? '' : ' · thuộc từ GMP ' + a + (b > a ? '–' + b : '') + ' (mỗi từ ' + P.wb + ' byte; từ chèn thì cả ' + P.wb + ' byte đều đỏ)';
+      })(sv.P) : '');
   }
 
   /**
@@ -2123,6 +2174,35 @@
     }
     P.ohOut.forEach(function (o) { h += '<div class="sim-ohbox sim-t-oh" title="' + esc(o.note) + '"><span>' + esc(o.abbr) + '</span><small>' + esc(o.where || '') + '</small></div>'; });
     $('#view-sim [data-sim="oh"]').innerHTML = h;
+    var jb = $('#view-sim [data-sim="jcbits"]'); if (jb) jb.innerHTML = jcBitsHtml(P, res);
+  }
+
+  /** Bảng soi 6 byte JC của GMP: mỗi byte 8 ô bit (giá trị 0/1 + tên bit), bit đảo theo Bảng D.2 có gạch dưới. */
+  function jcBitsHtml(P, res) {
+    var J = MapSim.gmpJcBytes(P, res);
+    if (!J) return '';
+    var w = P.wb > 1 ? 'từ' : 'byte', mf = P.mf > 1 ? 'đa khung' : 'khung';
+    var cBin = J.bytes[0].bits.concat(J.bytes[1].bits.slice(0, 6)).join('');
+    var head = J.change === '0' ? 'Cm giữ nguyên = <b>' + J.cm + '</b> → C1…C14 = <code>' + cBin + '</code> là đúng nhị phân của ' + J.cm + ', II = 0, DI = 0.'
+      : J.inverted ? 'Cm đổi <b>' + J.change + '</b> (' + J.prevCm + ' → ' + J.cm + '): C1…C14 = <code>' + cBin + '</code> <b>không</b> phải ' + J.cm + ' mà là Cm cũ ' + J.prevCm +
+        ' đảo các bit gạch dưới (Bảng D.2), ' + (J.ii ? 'II = 1' : 'DI = 1') + '. Đầu thu thấy mẫu đảo nên ' + (J.ii ? 'cộng ' + Math.abs(J.cm - J.prevCm) + ' vào' : 'trừ ' + Math.abs(J.cm - J.prevCm) + ' khỏi') + ' Cm đang giữ.'
+      : 'Cm đổi quá ±2 (' + J.prevCm + ' → ' + J.cm + '): II = DI = 1, C1…C14 = <code>' + cBin + '</code> chứa thẳng giá trị mới.';
+    var cnd = J.cndUsed ? 'ΣC' + J.n + 'D = <b>' + J.cnd + '</b>: phần client còn trong hàng đợi chưa đủ một ' + w + ' (⌊' + fmtN(res.buffer, 3) + ' ' + w + ' × ' + (J.m / J.n) + '⌋ = ' + J.cnd + ' nhóm ' + J.n + ' bit), D1 = MSB.'
+      : 'ΣCnD không dùng ở kịch bản này (từ GMP chỉ ' + J.m + ' bit = n, không còn phần lẻ dưới một từ) nên JC4–JC6 toàn 0.';
+    var grp = function (l) { return /^C\d/.test(l) ? 'c' : l === 'II' || l === 'DI' ? 'i' : /^D/.test(l) ? 'd' : /^crc/.test(l) ? 'k' : 'r'; };
+    var inv = J.inverted ? ((P.sc.gmp.iiDi || []).filter(function (x) { return x.change === J.change; })[0] || {}).invert || '' : '';
+    var rows = J.bytes.map(function (b, bi) {
+      var cells = b.bits.map(function (v, i) {
+        var l = b.lab[i], ci = /^C(\d+)$/.exec(l), isInv = ci && inv.charAt(+ci[1] - 1) === 'I';
+        return '<td class="sim-jb sim-jb--' + grp(l) + (isInv ? ' is-inv' : '') + '" title="bit ' + (i + 1) + ': ' + esc(l) + (isInv ? ' (đảo)' : '') + '"><b>' + v + '</b><small>' + esc(l) + '</small></td>';
+      }).join('');
+      var mean = ['Cm bit 1–8', 'Cm bit 9–14 + II, DI', 'CRC-8 trên JC1–JC2', 'RES + ΣCnD D1–D5', 'RES + ΣCnD D6–D10', 'RES + CRC-5 trên D1–D10'][bi];
+      return '<tr><th scope="row">' + b.name + '<small>h' + b.row + ' c' + b.col + '</small></th>' + cells + '<td class="sim-jbm">' + mean + '</td></tr>';
+    }).join('');
+    return '<h3 class="sim-jbt">Soi 6 byte JC của ' + mf + ' này (bit 1 = MSB, gửi trước)</h3>' +
+      '<p class="calc-small">JC của ' + mf + ' này báo Cm cho ' + mf + ' <b>sau</b>. ' + head + ' JC3 = CRC-8 (x⁸ + x³ + x² + 1) tính trên 16 bit JC1–JC2. ' + cnd + ' JC6 = CRC-5 (x⁵ + x + 1) trên D1–D10.</p>' +
+      '<div class="tbl-wrap"><table class="sim-jbtbl"><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="muted calc-small">Nguồn: G.709 06/2020 §17.7 / §19.4, Annex D.3 (Bảng D.2, CRC-8), D.4.1 (ΣCnD, CRC-5). Ô kính lúp phía trên chỉ là vùng tải (từ cột 17); JC nằm ở cột OH 15–16 nên soi ở bảng này.</p>';
   }
 
   function renderLegend(cells, toy) {

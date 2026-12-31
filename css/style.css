@@ -1161,6 +1161,22 @@ summary:hover { color: var(--accent); }
 .sim-axis { font-size: var(--fs-xs); margin-top: 4px; }
 .sim-zoomhead { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; font-size: var(--fs-sm); }
 .sim-zoomhead input { flex: 1 1 200px; max-width: 420px; }
+/* Soi 6 byte JC của GMP: 8 ô bit mỗi byte, màu theo nhóm trường */
+.sim-jcbits { border-top: 1px solid var(--border); padding-top: var(--s2); }
+.sim-jbt { font-size: var(--fs-md, 1rem); margin: 0 0 4px; }
+.sim-jcbits p { margin: 0 0 6px; line-height: 1.5; }
+.sim-jbtbl { border-collapse: separate; border-spacing: 3px; font-variant-numeric: tabular-nums; }
+.sim-jbtbl th { text-align: left; padding: 2px 8px 2px 0; font-size: var(--fs-sm); white-space: nowrap; }
+.sim-jbtbl th small, .sim-jb small { display: block; font-weight: 400; color: var(--muted); font-size: var(--fs-xs); }
+.sim-jb { min-width: 40px; text-align: center; padding: 3px 2px; border-radius: var(--r-cell, 3px); border: 1px solid var(--border); background: var(--surface); }
+.sim-jb b { font-family: var(--mono); font-size: var(--fs-lg); line-height: 1.1; }
+.sim-jb--c { background: color-mix(in srgb, var(--sim-jc) 30%, var(--surface)); }
+.sim-jb--i { background: color-mix(in srgb, var(--sim-jdata) 28%, var(--surface)); }
+.sim-jb--d { background: color-mix(in srgb, var(--sim-data) 32%, var(--surface)); }
+.sim-jb--k { background: color-mix(in srgb, var(--sim-oh) 26%, var(--surface)); }
+.sim-jb--r { color: var(--muted); }
+.sim-jb.is-inv b { text-decoration: underline 3px var(--sim-bad); text-underline-offset: 3px; }
+.sim-jbm { font-size: var(--fs-xs); color: var(--muted); padding-left: 8px; white-space: nowrap; }
 .sim-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: var(--fs-xs); }
 .sim-sw { display: inline-block; width: 12px; height: 12px; border-radius: var(--r-cell); vertical-align: -2px; border: 1px solid var(--border); }
 .sim-timeline { display: flex; flex-direction: column; gap: 4px; }
