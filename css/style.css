@@ -1200,7 +1200,18 @@ summary:hover { color: var(--accent); }
 .sim-tab--cmp { border-style: dashed; }
 .sim-cmpwrap { container-type: inline-size; }
 .sim-cmp { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@container (min-width: 900px) { .sim-cmp { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container (min-width: 700px) { .sim-cmp { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (min-width: 1200px) { .sim-cmp { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sim-cmpgrp { font-size: var(--fs-lg); margin: var(--s3) 0 var(--s2); }
+.sim-lane .sim-fix { font-size: var(--fs-md); }
+.sim-cmpcard p { margin: var(--s2) 0 0; }
+.sim-cmptbl { width: 100%; min-width: 700px; table-layout: fixed; border-collapse: collapse; font-size: var(--fs-md); }
+.sim-cmptbl th, .sim-cmptbl td { text-align: left; vertical-align: top; padding: 6px 8px; border: 1px solid var(--border); overflow-wrap: break-word; white-space: normal; }
+.sim-cmptbl thead tr:first-child > td, .sim-cmptbl tr > th:first-child:not([colspan]) { width: 118px; position: sticky; left: 0; z-index: 1; background: var(--surface); }
+.sim-cmptbl .sim-cbr { background: color-mix(in srgb, var(--l3-bg) 45%, var(--surface)); }
+.sim-cmptbl .sim-pkt { background: color-mix(in srgb, var(--l2-bg) 45%, var(--surface)); }
+.sim-cmpgo a { display: block; margin-bottom: 4px; }
+.sim-cmptbl th { font-size: var(--fs-md); color: var(--text); font-weight: 700; }
 .sim-lane { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .sim-lane-h { font-size: var(--fs-md); }
 .sim-lane-h b { color: var(--accent); margin-right: 4px; }

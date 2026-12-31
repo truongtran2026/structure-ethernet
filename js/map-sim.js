@@ -699,10 +699,10 @@
   var METHOD_ORDER = ['PDH-BIT', 'AMP', 'BMP', 'GMP', 'GFP-F', 'IMP'];
   var METHOD_HINT = {
     'AMP': 'Asynchronous Mapping: client và server chạy clock riêng; lệch tốc độ bù bằng 1 byte NJO/PJO, báo bằng JC (đa số 2/3).',
-    'BMP': 'Bit-synchronous Mapping: clock server suy từ clock client → không cần bù; NJO/PJO cố định, JC luôn bình thường.',
+    'BMP': 'Bit-synchronous Mapping: clock server suy từ clock client → không cần bù; NJO = byte chèn, PJO = dữ liệu, JC cố định 00.',
     'GMP': 'Generic Mapping Procedure: mỗi khung báo Cm = số từ dữ liệu; byte dữ liệu và byte chèn rải đều theo công thức sigma-delta.',
     'GFP-F': 'Frame-mapped GFP: mỗi khung MAC thành một khung GFP (header + payload); không có khung thì phát GFP Idle 4 byte.',
-    'IMP': 'Idle Mapping Procedure: luồng khối 64B/66B đặt nối tiếp vào OPUflex; lệch tốc độ bù bằng chèn/xoá khối Idle giữa các gói.',
+    'IMP': 'Idle Mapping Procedure: luồng khối 64B/66B (FlexE client) được khớp tốc độ bằng chèn/xoá Idle giữa các gói. G.709 §17.11 dùng cách này để đặt vào OPUflex(IMP); FlexE shim dùng cùng cơ chế để đặt vào khe lịch — làn ví dụ là trường hợp này.',
     'PDH-BIT': 'Chèn bit PDH: mỗi khung có một bit cơ hội chèn, báo bằng các bit điều khiển chèn (đa số).'
   };
   /** "Nhìn vào đâu" — một câu theo phương pháp (chế độ Minh hoạ). */
@@ -792,6 +792,47 @@
     }
     cmpCache = { src: root.TMAPS, set: set };
     return set;
+  }
+
+  // ---------- trang so sánh cách ánh xạ (#sim/compare) ----------
+  var CMP_NAME = 'So sánh cách ánh xạ';
+  var CMP_COLS = ['AMP', 'BMP', 'GMP', 'GFP-F', 'IMP'];
+  var CMP_ROWS = [
+    ['Client vào', 'dòng bit tốc độ cố định (STM-N, ODU1)', 'dòng bit tốc độ cố định (STM-N, 10GBASE-R, 400GBASE-R)',
+      'dòng bit tốc độ cố định bất kỳ (1000BASE-X sau TTT, 100GBASE-R, STM-1, ODUj)', 'khung Ethernet MAC (bỏ preamble, SFD, IFG)', 'dòng khối 64B/66B (FlexE client)'],
+    ['Đồng hồ server', 'riêng', 'lấy từ client (× hằng số)', 'riêng', 'riêng', 'riêng (hoặc theo client, §12.2.6)'],
+    ['Lệch tốc độ hấp thụ bằng', '±1 byte mỗi khung qua NJO/PJO', 'không cần: server chạy theo client', 'đổi số từ dữ liệu Cm mỗi khung, ô chèn rải đều',
+      'chèn khung GFP Idle khi không có gói', 'chèn/xoá Idle 66B (có thể xoá ordered set)'],
+    ['Báo cho đầu thu', 'JC ở cột 16 (biểu quyết 2/3)', 'JC luôn 00, hoặc không có JC', 'Cm + CRC-8 ở JC1–JC3; CnD + CRC-5 ở JC4–JC6', 'không cần: Idle có PLI = 0, đầu thu tự nhận ra',
+      'không cần: khối Idle nhận ra theo mã điều khiển'],
+    ['Chịu lệch', '≈ ±65 ppm giữa client và OPU (1 byte / 15\u00a0232): client ±45 khi OPU ±20', 'độ lệch client đi thẳng vào OTN, bù ở bước ghép sau',
+      'rất rộng: chỉ cần cm ≤ P (vd. ODU0 → ODTU2.1 tới ≈\u00a0+4\u00a0199\u00a0ppm; đây là sức chứa, không phải dung sai chuẩn)',
+      'không tính theo ppm: chỉ cần lưu lượng gói ≤ dung lượng', 'dựa vào Idle có sẵn trong dòng khối'],
+    ['Giữ đồng hồ client', 'có', 'có', 'có (khôi phục từ Cm, ΣCnD)', 'không', 'không']
+  ];
+  /** Câu "Bù lệch bằng" của một phương pháp, lấy từ hàng bảng so sánh. */
+  function cmpFix(m) { return CMP_ROWS[2][CMP_COLS.indexOf(m) + 1]; }
+  /** Làn gói/khối: kịch bản đầu tiên của GFP-F và IMP trong dữ liệu. */
+  function packetSet() {
+    return ['GFP-F', 'IMP'].map(function (m) { return sortedMaps().filter(function (x) { return methodOf(x) === m; })[0]; }).filter(Boolean);
+  }
+  function cmpTableHtml() {
+    var grp = function (i) { return i < 3 ? 'sim-cbr' : 'sim-pkt'; };
+    var cells = function (fn) { return CMP_COLS.map(function (m, i) { return '<td class="' + grp(i) + '">' + fn(m, i) + '</td>'; }).join(''); };
+    var links = function (m) {
+      return sortedMaps().filter(function (x) { return methodOf(x) === m; }).map(function (x) {
+        return '<a href="#sim/' + esc(x.id) + '">' + esc(String(x.name || x.id).replace(/\s*\([^()]*\)$/, '')) + '</a>';
+      }).join('') || '—';
+    };
+    return '<section class="card sim-card sim-cmpcard" id="sim-cmp-tbl" aria-labelledby="sim-cmp-tbl-t"><div class="section-title"><h2 id="sim-cmp-tbl-t">Giống và khác nhau</h2></div>' +
+      '<div class="tbl-wrap"><table class="values sim-cmptbl"><thead>' +
+        '<tr><td></td><th colspan="3" scope="colgroup" class="sim-cbr">Chở nguyên dòng bit (CBR)</th><th colspan="2" scope="colgroup" class="sim-pkt">Chở nội dung (gói / khối)</th></tr>' +
+        '<tr><th scope="col">Tiêu chí</th>' + CMP_COLS.map(function (m, i) { return '<th scope="col" class="' + grp(i) + '">' + m + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      CMP_ROWS.map(function (r) { return '<tr><th scope="row">' + esc(r[0]) + '</th>' + cells(function (m, i) { return esc(r[i + 1]); }) + '</tr>'; }).join('') +
+      '<tr class="sim-cmpgo"><th scope="row">Xem chạy</th>' + cells(links) + '</tr></tbody></table></div>' +
+      '<p><b>Giống nhau:</b> cả năm cách đều lấp vùng tải của khung server (OPU, VC hay khe FlexE) và giải cùng một bài toán: client và server khác tốc độ danh định và/hoặc khác đồng hồ.</p>' +
+      '<p><b>Khác nhau cốt lõi:</b> nhóm CBR chở mọi bit nên phải chèn ô bù và báo cho đầu thu (trừ BMP vì không có gì để bù); ' +
+      'nhóm gói/khối hiểu nội dung nên chỉ thêm/bớt Idle, đầu thu tự nhận ra, nhưng không giữ đồng hồ client.</p></section>';
   }
 
   // ---------- cặp AMP ⇄ BMP (cùng client + server) và bảng "khác nhau ở đâu" ----------
@@ -990,7 +1031,7 @@
     var cur = sv.page === 'compare' ? 'compare' : sv.id, groups = [], by = {};
     sortedMaps().forEach(function (x) { var g = methodOf(x) === 'PDH-BIT' ? 'PDH' : methodOf(x); if (!by[g]) { by[g] = []; groups.push(g); } by[g].push(x); });
     return '<div class="toolbar nav-dup sim-pick"><label class="toolbar-label" for="sim-pick">Kịch bản</label><select id="sim-pick" data-sin="pick">' +
-      (compareSet() ? '<option value="compare"' + (cur === 'compare' ? ' selected' : '') + '>So sánh AMP · BMP · GMP</option>' : '') +
+      (compareSet() ? '<option value="compare"' + (cur === 'compare' ? ' selected' : '') + '>' + CMP_NAME + '</option>' : '') +
       groups.map(function (g) {
         return '<optgroup label="' + esc(g) + '">' + by[g].map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === cur ? ' selected' : '') + '>' + esc(x.name || x.id) + '</option>'; }).join('') + '</optgroup>';
       }).join('') + '</select></div>';
@@ -1174,28 +1215,40 @@
   }
 
   function buildCompare() {
-    var set = compareSet();
-    var html = headHtml(null, 'Mô phỏng ánh xạ · So sánh', 'So sánh AMP · BMP · GMP', 'Ba bộ ghép chạy song song với CÙNG một độ lệch clock client, cùng khung đồ chơi 4 × 16 byte, để thấy mỗi cách xử lý lệch tốc độ khác nhau thế nào.') +
+    var set = compareSet(), gmp = set[2];
+    var lane = function (L, i) {
+      var sc = L.sc, m = methodOf(sc);
+      return '<section class="card sim-lane" aria-label="' + esc(sc.name) + '"><div class="sim-lane-h"><b>' + esc(m) + '</b> <a href="#sim/' + esc(sc.id) + '">' + esc(sc.name) + '</a></div>' +
+        '<p class="sim-fix"><b>Bù lệch bằng: ' + esc(cmpFix(m)) + '</b></p>' +
+        '<p class="muted calc-small" data-lane-sc="' + i + '"></p>' +
+        (sc === gmp ? '<p class="muted calc-small">G.709 không có GMP cho STM-16 → dùng kịch bản GMP gần nhất.</p>' : '') +
+        '<canvas class="sim-stagecv" data-lane-cv="' + i + '" role="img" aria-label="Hoạt ảnh ' + esc(m) + '"></canvas>' +
+        '<p class="sim-caption" data-lane-st="' + i + '"></p><ol class="sim-log sim-minilog" data-lane-log="' + i + '"></ol></section>';
+    };
+    var group = function (id, title, from, to) {
+      return '<h2 class="sim-cmpgrp" id="' + id + '">' + title + '</h2><div class="sim-cmp">' + sv.lanes.slice(from, to).map(function (L, i) { return lane(L, from + i); }).join('') + '</div>';
+    };
+    var html = headHtml(null, 'Mô phỏng ánh xạ · So sánh', CMP_NAME, 'Năm cách đưa client vào server, đặt cạnh nhau: bảng trước, hoạt ảnh sau.') +
       pickerHtml() +
+      cmpTableHtml() +
       '<section class="card sim-card sim-ctlcard sim-ctlcard--row" id="sim-cmp-ctl" data-zoomctl aria-labelledby="sim-cmp-ctl-t"><div class="section-title"><h2 id="sim-cmp-ctl-t">Điều khiển chung</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
-        '<div class="sim-controls">' + runButtons() + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, cả ba)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
-        '<p class="muted calc-small">Đồng hồ server giữ danh định. Mỗi làn phóng đại ppm theo kích thước khung thật của nó (ghi ở đầu làn) nên số lần bù mỗi khung giống thực tế. ' +
-        'G.709 không ánh xạ STM-16 vào OPU1 bằng GMP, nên làn GMP dùng kịch bản GMP từ 1 byte còn đủ chỗ trống cho lệch ppm' + (set[2] ? ' (' + esc(set[2].name) + ')' : '') + '.</p></section>' +
-      '<div class="sim-cmpwrap" id="sim-lanes"><div class="sim-cmp">' + set.map(function (sc, i) {
-        return '<section class="card sim-lane" aria-label="' + esc(sc.name) + '"><div class="sim-lane-h"><b>' + esc(methodOf(sc)) + '</b> <a href="#sim/' + esc(sc.id) + '">' + esc(sc.name) + '</a></div>' +
-          '<p class="muted calc-small" data-lane-sc="' + i + '"></p>' +
-          '<canvas class="sim-stagecv" data-lane-cv="' + i + '" role="img" aria-label="Hoạt ảnh ' + esc(methodOf(sc)) + '"></canvas>' +
-          '<p class="sim-caption" data-lane-st="' + i + '"></p><ol class="sim-log sim-minilog" data-lane-log="' + i + '"></ol></section>';
-      }).join('') + '</div></div>' + ohColsBox('');
+        '<div class="sim-controls">' + runButtons() + durSelect() + slider('cmpPpm', 'Lệch clock client (ppm, mọi làn)', -45, 45, 1, sv.st.cmpPpm) + '</div>' +
+        '<p class="muted calc-small">Khung đồ chơi thu nhỏ; đồng hồ server giữ danh định. Mỗi làn phóng đại ppm theo kích thước khung thật của nó (ghi ở đầu làn) nên số lần bù mỗi khung giống thực tế.</p></section>' +
+      '<div class="sim-cmpwrap" id="sim-lanes">' + group('sim-g-cbr', 'CBR — cùng độ lệch clock', 0, set.length) +
+        group('sim-g-pkt', 'Gói / khối — tải Ethernet 60 %', set.length, sv.lanes.length) + '</div>' + ohColsBox('');
     $('#view-sim').innerHTML = html;
     readColors();
-    sv.lanes.forEach(function (L, i) { var e = $('#view-sim [data-lane-sc="' + i + '"]'); if (e) e.textContent = 'ppm ×' + fmtN(L.P.ppmScale, 0) + ' · ' + (L.P.locked ? 'server bám client' : 'đồng hồ riêng'); });
-    document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">So sánh</span><h2>AMP · BMP · GMP</h2>' +
-      ['AMP', 'BMP', 'GMP'].map(function (k) { return '<p><b>' + k + '</b>: ' + esc(METHOD_HINT[k]) + '</p>'; }).join('') + '</div>';
+    sv.lanes.forEach(function (L, i) {
+      var e = $('#view-sim [data-lane-sc="' + i + '"]');
+      if (e) e.textContent = L.P.method === 'GFP-F' ? 'khung Ethernet 64 byte · lệch ppm không ảnh hưởng' : 'ppm ×' + fmtN(L.P.ppmScale, 0) + ' · ' + (L.P.locked ? 'server bám client' : 'đồng hồ riêng');
+    });
+    document.getElementById('detail').innerHTML = '<div class="detail-card"><span class="eyebrow">So sánh</span><h2>' + CMP_COLS.join(' · ') + '</h2>' +
+      CMP_COLS.map(function (k) { return '<p><b>' + k + '</b>: ' + esc(METHOD_HINT[k]) + '</p>'; }).join('') + '</div>';
     if (window.FSHelp) FSHelp.set('sim', 'Cách đọc',
-      '<p><b>Nhìn vào đâu.</b> Kéo thanh ppm rồi so ba thanh bộ đệm: <b>AMP</b> để bộ đệm trôi tới ngưỡng rồi bù đúng 1 byte qua NJO/PJO (JC đổi); ' +
-      '<b>BMP</b> lấy đồng hồ server từ client nên bộ đệm đứng yên, JC luôn 00; <b>GMP</b> mỗi khung báo Cm và rải ô chèn đều — bù mịn từng khung, bộ đệm gần như không đổi.</p>');
-    setToc([{ id: 'sim-cmp-ctl', label: 'Điều khiển chung' }, { id: 'sim-lanes', label: 'Ba làn AMP · BMP · GMP' }, { id: 'sim-ohc', label: 'Cột 15–16 (OPU OH)' }]);
+      '<p><b>Nhìn vào đâu.</b> Đọc bảng theo cột, rồi xem làn tương ứng. Nhóm CBR: kéo thanh ppm, <b>AMP</b> để bộ đệm trôi tới ngưỡng rồi bù 1 byte (JC đổi); ' +
+      '<b>BMP</b> bộ đệm đứng yên, JC luôn 00; <b>GMP</b> đổi Cm và rải ô chèn đều. Nhóm gói/khối: <b>GFP-F</b> chèn GFP Idle giữa các khung Ethernet; <b>IMP</b> chèn/xoá khối Idle 66B.</p>');
+    setToc([{ id: 'sim-cmp-tbl', label: 'Bảng so sánh' }, { id: 'sim-cmp-ctl', label: 'Điều khiển chung' }, { id: 'sim-g-cbr', label: 'Làn CBR' },
+      { id: 'sim-g-pkt', label: 'Làn gói / khối' }, { id: 'sim-ohc', label: 'Cột 15–16 (OPU OH)' }]);
   }
 
   function updatePpmFx() {
@@ -1496,7 +1549,7 @@
     // nhãn
     ctx.fillStyle = C.muted; ctx.font = '600 11px system-ui, sans-serif'; ctx.textAlign = 'left';
     ctx.fillText('Client →', x0, y - 6);
-    var rateTxt = m === 'GFP-F' ? 'tải ' + (sv.page === 'one' ? params().load : '') + ' %' :
+    var rateTxt = m === 'GFP-F' ? 'tải ' + toyParams().load + ' %' :
       m === 'IMP' ? fmtN((r.arr || []).length, 0) + ' khối/khung' : fmtN(r.a1 - r.a0, 2) + ' ' + unitName(P) + '/khung';
     ctx.font = '11px system-ui, sans-serif'; ctx.fillText(rateTxt, x0, y + h + 13);
   }
@@ -1723,7 +1776,7 @@
       sv.lanes.forEach(function (L, i) {
         var st = $('#view-sim [data-lane-st="' + i + '"]'), lg = $('#view-sim [data-lane-log="' + i + '"]');
         if (st) st.innerHTML = captionOf(L);
-        if (lg) lg.innerHTML = logHtml(L.log, 4);
+        if (lg) lg.innerHTML = logHtml(L.log, 2);
       });
       var fn = $('#view-sim [data-sim="frameno"]'); if (fn && sv.lanes[0]) fn.textContent = 'khung #' + sv.lanes[0].cur.k;
       return;
@@ -1779,7 +1832,7 @@
     if (A.playing) sv.raf = requestAnimationFrame(loop);
   }
   function requestDraw() { if (!sv.raf && sv.active) sv.raf = requestAnimationFrame(loop); }
-  function toyParams() { return sv.page === 'compare' ? { ppmC: +sv.st.cmpPpm || 0, ppmS: 0 } : params(); }
+  function toyParams() { return sv.page === 'compare' ? { ppmC: +sv.st.cmpPpm || 0, ppmS: 0, load: 60, size: 64 } : params(); }
   function advanceAll() {
     var o = toyParams();
     sv.lanes.forEach(function (L) { laneAdvance(L, o); });
@@ -2233,7 +2286,7 @@
     var ov = document.createElement('div');
     ov.className = 'sim-zoomov' + (sv.page === 'compare' ? ' sim-zoomov--cmp' : '');
     ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true'); ov.setAttribute('aria-label', 'Mô phỏng phóng to');
-    ov.innerHTML = '<div class="sim-zoombar"><b>' + esc(sv.sc ? sv.sc.name || sv.sc.id : 'So sánh AMP · BMP · GMP') + '</b><span class="muted">Esc để thu nhỏ</span>' +
+    ov.innerHTML = '<div class="sim-zoombar"><b>' + esc(sv.sc ? sv.sc.name || sv.sc.id : CMP_NAME) + '</b><span class="muted">Esc để thu nhỏ</span>' +
       '<button type="button" class="btn sim-zoomclose" data-sact="unzoom" title="Thu nhỏ về trang (Esc)">' + ico('x') + 'Thu nhỏ</button></div>' +
       '<div class="sim-zoombody"><div class="sim-zoommain"></div><div class="sim-zoomside"></div></div>';
     v.appendChild(ov);
@@ -2300,7 +2353,7 @@
     sv.st = sv.st || loadSt();
     if (id === 'compare' && compareSet()) {
       sv.page = 'compare'; sv.id = 'compare'; sv.sc = null;
-      sv.lanes = compareSet().map(function (x) { return makeLane(x); });
+      sv.lanes = compareSet().concat(packetSet()).map(function (x) { return makeLane(x); });
       sv.P = sv.lanes[0].P; sv.S = sv.lanes[0].S;
       buildCompare();
       resetToy();
@@ -2326,7 +2379,7 @@
   function hide() { closeZoom(true); sv.active = false; stopAll(); }
   function items() {
     var list = sortedMaps().map(function (x) { return { id: x.id, name: x.name || x.id, method: methodOf(x) === 'PDH-BIT' ? 'PDH' : methodOf(x), hint: x.summary || '' }; });
-    if (compareSet()) list.unshift({ id: 'compare', name: 'So sánh AMP · BMP · GMP', method: 'SO SÁNH', hint: 'Ba bộ ghép chạy song song cùng độ lệch clock' });
+    if (compareSet()) list.unshift({ id: 'compare', name: CMP_NAME, method: 'SO SÁNH', hint: 'Bảng AMP · BMP · GMP · GFP-F · IMP và các làn chạy song song' });
     return list;
   }
 

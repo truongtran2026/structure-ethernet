@@ -225,3 +225,8 @@ Người dùng: MSP 1:n "SD trước, SF sau thì kênh 2 đang ở P, rồi t�
 - #sim: nút "Tính kịch bản này" khi có preset `tmap` = id kịch bản (dự phòng: method + client.id + server.id), href điền ppm đang kéo lúc bấm.
 - Số: kbit/s đủ chữ số (không fmtRate), T 6 chữ số thập phân. fmtNum dùng U+202F → test so chữ phải chuẩn hoá khoảng trắng.
 - Kiểm: `_workspace/Y2_frontend-dev_cmcalc-test.cjs` (data thật hoặc `--sample`), `_workspace/Y2_frontend-dev_chrome.cjs`.
+
+## Trang "So sánh cách ánh xạ" (`#sim/compare`, `js/map-sim.js`)
+Thứ tự: đầu trang → bảng 5 cột AMP · BMP · GMP (CBR) | GFP-F · IMP (gói / khối), `CMP_ROWS` là nội dung duy nhất (dòng "Bù lệch bằng" đầu mỗi làn lấy từ đây)
++ hàng "Xem chạy" sinh từ `TMAPS` theo method → điều khiển chung → làn CBR (`compareSet`) → làn gói/khối (`packetSet`, tải 60 %, khung 64 byte) → cột 15–16.
+Làn: 1 / 2 / 3 cột theo bề rộng vùng nội dung (< 700 / ≥ 700 / ≥ 1200 px); nhật ký mỗi làn 2 dòng. Đổi khẳng định trong bảng phải qua chuyên gia truyền dẫn.
