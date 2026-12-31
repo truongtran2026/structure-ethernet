@@ -322,13 +322,14 @@
         'P là số vị trí (từ) một chu kỳ có. ' + (pw ? pw.say + '.' : 'P = ' + esc(n(r.P, 0)) + ' vị trí.') +
           ' Chu kỳ mang Cm = ' + esc(n(hi, 0)) + ' từ dữ liệu thì còn <b>S = P − Cm = ' + esc(n(r.S, 0)) + '</b> ô chèn' + (one ? '' : ' (chu kỳ mang ' + esc(n(lo, 0)) + ' còn ' + esc(n(r.Slo, 0)) + ')') +
           (r.S > 0 ? ', rải đều: cứ khoảng P / S = ' + esc(n(r.P / r.S, 1)) + ' vị trí có 1 ô chèn' : '') + '. ' +
-          '<br><b>Client nhanh tới đâu thì hết chỗ?</b> Ở 0 ppm mỗi chu kỳ cần cm₀ = ' + esc(n(r.cmNom, 3)) + ' từ, khung có P = ' + esc(n(r.P, 0)) + ' vị trí → dư sẵn <b>P − cm₀ = ' + esc(n(r.P - r.cmNom, 3)) + ' từ</b>, tức (P / cm₀ − 1) ≈ ' + esc(pp(Math.round(spare0))) + '. ' +
+          '<br><b>Client nhanh tới đâu thì hết chỗ?</b> Ở 0 ppm mỗi chu kỳ cần cm₀ = ' + esc(n(r.cmNom, 3)) + ' từ, khung có P = ' + esc(n(r.P, 0)) + ' vị trí → dư sẵn <b>P − cm₀ = ' + esc(n(r.P - r.cmNom, 3)) + ' từ</b>. Tính theo tỉ lệ so với cm₀, phần dư này là ' + esc(n(r.P - r.cmNom, 3)) + ' / ' + esc(n(r.cmNom, 3)) + ' × 10⁶ ≈ ' + esc(pp(Math.round(spare0))) + ': client nhanh thêm chừng đó ppm là lấp hết ' + esc(n(r.P - r.cmNom, 3)) + ' từ dư (khi server đúng danh định). ' +
           'Client lệch x, server lệch s thì cm = cm₀ × (1 + x) / (1 + s): client nhanh thì gửi nhiều bit hơn, server chậm thì chu kỳ dài ra nên client cũng đổ được nhiều bit hơn vào mỗi chu kỳ. Còn chứa được khi cm ≤ P, nên x ≤ P × (1 + s) / cm₀ − 1. ' +
           'Server đang ' + esc(pp(r.ppmS)) + (r.ppmS < 0 ? ' (chậm) ăn bớt ≈ ' + esc(n(-r.ppmS)) + ' ppm của phần dư' : r.ppmS > 0 ? ' (nhanh) nới thêm ≈ ' + esc(n(r.ppmS)) + ' ppm' : '') + ' → client được nhanh tới <b>≈ ' + esc(pp(Math.round(r.limitPpm))) + '</b> thì cm mới bằng P (S = 0, hết ô chèn). ' +
           'Đây là <b>sức chứa của khung</b>, không phải dung sai cho phép: chuẩn chỉ cho ' + esc(p.client.name) + ' lệch ±' + esc(n(r.std.client)) + ' ppm' + (p.client.note ? ' (' + esc(cliNote(p)) + ')' : '') + '; vượt mức đó thì bước 7 báo "Chuẩn: KHÔNG ĐẠT" dù khung còn chỗ.',
         [pw ? pw.f : '',
           'S = P − Cm = ' + n(r.P, 0) + ' − ' + n(hi, 0) + ' = ' + n(r.S, 0) + ';  dư = P − cm = ' + n(r.P, 0) + ' − ' + n(r.cm, 3) + ' = ' + n(r.spare, 3),
-          'dư ở 0 ppm = P − cm₀ = ' + n(r.P, 0) + ' − ' + n(r.cmNom, 3) + ' = ' + n(r.P - r.cmNom, 3) + ' từ = (P / cm₀ − 1) × 10⁶ ≈ ' + sg(spare0, 0) + ' ppm',
+          'dư ở 0 ppm = P − cm₀ = ' + n(r.P, 0) + ' − ' + n(r.cmNom, 3) + ' = ' + n(r.P - r.cmNom, 3) + ' từ',
+          'tỉ lệ dư so với cm₀ = (P − cm₀) / cm₀ × 10⁶ = ' + n(r.P - r.cmNom, 3) + ' / ' + n(r.cmNom, 3) + ' × 10⁶ ≈ ' + sg(spare0, 0) + ' ppm',
           'chứa được khi cm = cm₀ × (1 + x·10⁻⁶) / (1 + s·10⁻⁶) ≤ P  ⇒  x ≤ (P × (1 + s·10⁻⁶) / cm₀ − 1) × 10⁶',
           'client tối đa = (P × ' + ppmF(r.ppmS) + ' / cm₀ − 1) × 10⁶ = (' + n(r.P, 0) + ' × ' + ppmF(r.ppmS) + ' / ' + n(r.cmNom, 3) + ' − 1) × 10⁶ ≈ ' + sg(r.limitPpm, 0) + ' ppm']));
     } else {
