@@ -55,14 +55,14 @@
     var s = decodeURIComponent(String(h || '').replace(/^#/, ''));
     if (!s) return null;
     if (s === 'calc') return { view: 'calc', id: 'calc' };
-    var cm = /^calc\/cm(?:\/(.+))?$/.exec(s);
-    if (cm) return cm[1] ? { view: 'calc', id: 'cm', sub: cm[1] } : { view: 'calc', id: 'cm' };
+    var cm = /^calc\/(cm|gfp)(?:\/(.+))?$/.exec(s);
+    if (cm) return cm[2] ? { view: 'calc', id: cm[1], sub: cm[2] } : { view: 'calc', id: cm[1] };
     var m = /^(t|lab|quiz|sim|line|conn|prot)\/(.+)$/.exec(s);
     // #prot/<scheme>/zoom: mở thẳng màn phóng to sơ đồ (GD14g)
     if (m && m[1] === 'prot' && /\/zoom$/.test(m[2])) return { view: 'prot', id: m[2].replace(/\/zoom$/, ''), sub: 'zoom' };
     return m ? { view: m[1], id: m[2] } : { view: 'ip', id: s };
   }
-  function hashOf(r) { if (r.view === 'calc') return r.id === 'cm' ? '#calc/cm' + (r.sub ? '/' + r.sub : '') : '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/') + (r.sub ? '/' + r.sub : ''); }
+  function hashOf(r) { if (r.view === 'calc') return r.id === 'cm' || r.id === 'gfp' ? '#calc/' + r.id + (r.sub ? '/' + r.sub : '') : '#calc'; return '#' + (r.view === 'ip' ? '' : r.view + '/') + encodeURIComponent(r.id).replace(/%2F/g, '/') + (r.sub ? '/' + r.sub : ''); }
   function keyOf(r) { return r.view + ':' + r.id; }
   function valid(r) { return !!(r && nav.items[keyOf(r)]); }
 
@@ -272,6 +272,8 @@
         'Tốc độ, chuỗi ghép, số nhánh tối đa, GFP-F, hiệu suất stack', { icon: 'calculator' }));
       if (window.CmCalcView && window.TCM && (window.TCM.presets || []).length) tools.push(addItem({ view: 'calc', id: 'cm' }, 'Tính Cm vào OTN', '',
         'tính cm gmp amp bmp ppm ánh xạ otn opu odu chèn justification jc ttt chuyển mã sức chứa', 'Cm, ô chèn, JC theo ppm cho từng client CBR', { icon: 'sigma' }));
+      if (window.GfpCalcView && (window.TMAPS || []).some(function (s) { return s.method === 'GFP-F'; })) tools.push(addItem({ view: 'calc', id: 'gfp' }, 'Tính GFP-F', '',
+        'tính gfp-f gfp ethernet idle tải lấp preamble ifg pli vc-4-7v opu2 khung đồ chơi', 'Byte dây, phần lấp, Idle, vị trí khung đầu theo L và tải', { icon: 'calculator' }));
     }
     if (cm && cm.convert) tools.push(addItem({ view: 'conn', id: 'convert' }, 'Tìm cáp chế (chuyển đổi)', '', cm.convert.search, cm.convert.tip, { icon: 'cable' }));
     if (tools.length) nav.domains.push({ key: 'd:calc', name: 'Công cụ', zone: 'tools', flat: true, items: tools });

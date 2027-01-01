@@ -893,6 +893,8 @@
     v.addEventListener('change', onInput);
   }
   function show(id, sub) {
+    if (root.GfpCalcView) root.GfpCalcView.hide();
+    if (id === 'gfp' && root.GfpCalcView) { if (root.CmCalcView) root.CmCalcView.hide(); cv.active = false; cv.built = false; root.GfpCalcView.show(sub); return; }
     if (id === 'cm' && root.CmCalcView) { cv.active = false; cv.built = false; root.CmCalcView.show(sub); return; }
     if (root.CmCalcView) root.CmCalcView.hide();
     cv.active = true;
@@ -910,7 +912,7 @@
       '<dt>Phân mảnh</dt><dd>IPv4 DF = 0: router chia mảnh bội 8 byte; IPv6 hoặc DF = 1: rớt + ICMP</dd>' +
       '<dt>Khai báo tốc độ</dt><dd>container nhỏ nhất ≥ CIR sau GFP-F; CBS ≈ CIR × RTT / 8</dd></dl>');
   }
-  function hide() { cv.active = false; if (root.CmCalcView) root.CmCalcView.hide(); }
+  function hide() { cv.active = false; if (root.CmCalcView) root.CmCalcView.hide(); if (root.GfpCalcView) root.GfpCalcView.hide(); }
 
   root.CalcView = { init: init, show: show, hide: hide };
 })(typeof window !== 'undefined' ? window : globalThis);

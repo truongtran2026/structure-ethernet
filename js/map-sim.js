@@ -1103,6 +1103,7 @@
         (lab ? '<a class="btn btn--sm" href="#lab/' + esc(lab.id) + '">' + ico('boxes') + 'Mở lab ' + esc(lab.name || lab.id) + '</a>' : '') +
         (impHit ? '<a class="btn btn--sm" data-simlab="' + esc(impHit.lab.id) + '" data-simunit="' + esc(impU) + '" href="#lab/' + esc(impHit.lab.id) + '">' + ico('boxes') + 'Xem ' + esc(nameOfUnit(impU)) + ' trong lab ' + esc(impHit.lab.name || impHit.lab.id) + '</a>' : '') +
         (cm ? '<a class="btn btn--sm" data-simcm="' + esc(cm.id) + '" href="#calc/cm/' + esc(cm.id) + '" title="Mở công cụ Tính Cm với kịch bản và độ lệch clock đang chọn">' + ico('sigma') + 'Tính Cm kịch bản này</a>' : '') +
+        (sc.method === 'GFP-F' && root.GfpCalcView ? '<a class="btn btn--sm" data-simgfp="' + esc(sc.id) + '" href="#calc/gfp/' + esc(sc.id) + '" title="Mở công cụ Tính GFP-F với L, tải và cỡ khung đồ chơi đang chọn">' + ico('calculator') + 'Tính GFP-F kịch bản này</a>' : '') +
       '</div>' : '') + '</section>';
   }
   /** Mục "Liên quan" của bảng chi tiết: khung tra cứu liên quan + chuẩn. */
@@ -2533,6 +2534,11 @@
     if (lk) { seedLab(lk.getAttribute('data-simlab'), lk.getAttribute('data-simunit')); return; } // rồi để liên kết #lab/… chạy
     var cl = e.target.closest && e.target.closest('[data-simcm]');
     if (cl) { var q = params(), c = methodOf(sv.sc) === 'BMP' ? q.ppmS : q.ppmC; cl.setAttribute('href', '#calc/cm/' + cl.getAttribute('data-simcm') + '?c=' + c + '&s=' + q.ppmS); return; } // ppm đang kéo
+    var gl = e.target.closest && e.target.closest('[data-simgfp]');
+    if (gl) { // L, tải, cỡ khung đồ chơi đang chọn (IMIX → để công cụ giữ L cũ)
+      var qg = params(), P0 = sv.mode === 'toy' && sv.lanes && sv.lanes[0] && sv.lanes[0].P, dm = P0 && P0.toy ? '&d=' + P0.rows + 'x' + P0.cols : '';
+      gl.setAttribute('href', '#calc/gfp/' + gl.getAttribute('data-simgfp') + '?t=' + qg.load + (qg.size !== 'mix' ? '&L=' + qg.size : '') + dm); return;
+    }
     var pl = e.target.closest && e.target.closest('[data-simpair]');
     if (pl) { seedPair(sv.sc, pl.getAttribute('data-simpair')); return; } // rồi để liên kết #sim/… chạy
     var b = e.target.closest && e.target.closest('[data-sact]');

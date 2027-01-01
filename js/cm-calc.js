@@ -122,7 +122,7 @@
   function tabsHtml(on) {
     // trùng thanh trái (mục Công cụ) → chỉ hiện khi thanh trái ẩn (.nav-dup)
     return '<nav class="toolbar nav-dup calc-tabs" aria-label="Công cụ tính"><div class="seg">' +
-      [['calc', '#calc', 'Máy tính tốc độ'], ['cm', '#calc/cm', 'Tính Cm / ánh xạ vào OTN']].map(function (t) {
+      [['calc', '#calc', 'Máy tính tốc độ'], ['cm', '#calc/cm', 'Tính Cm / ánh xạ vào OTN']].concat(root.GfpCalcView ? [['gfp', '#calc/gfp', 'Tính GFP-F']] : []).map(function (t) {
         return '<a href="' + t[1] + '"' + (t[0] === on ? ' aria-current="page"' : '') + '>' + esc(t[2]) + '</a>';
       }).join('') + '</div></nav>';
   }
