@@ -2651,6 +2651,13 @@ body.app-full .r2t-navdup { display: inline-flex !important; }
 .gc-faq { margin: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .gc-faq dt { font-weight: 600; color: var(--text); }
 .gc-faq dd { margin: 2px 0 0; color: var(--muted); }
+.gc-fig { margin: var(--s3) 0 0; }
+.gc-fig-scroll { overflow-x: auto; }
+.gc-fig svg { display: block; width: 100%; min-width: 560px; height: auto; font-size: 11px; fill: var(--text); }
+.gc-fig svg .m { fill: var(--muted); font-size: 9.5px; }
+.gc-fig svg .poh { fill: var(--surface-2, var(--bg)); stroke: var(--border-strong); }
+.gc-fig svg .a { stroke: var(--muted); stroke-dasharray: 3 3; }
+.gc-fig-list { margin: var(--s2) 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
 .cm-in { display: flex; flex-direction: column; gap: var(--s4); min-width: 0; }
 .cm-out { margin-top: 0; }
 .cm-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }

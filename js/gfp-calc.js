@@ -112,17 +112,61 @@
       ['' + n(r.wire, 0) + ' byte dây sao thành ' + n(r.slots, 2) + ' ô?', 'Dây ' + (r.ratio < 1 ? 'chậm' : 'nhanh') + ' hơn vùng tải (tỉ lệ ' + n(r.ratio, 4) + '), nên ' + n(r.wire, 0) + ' byte dây kéo dài bằng ' + n(r.slots, 2) + ' ô (bước 5).'],
       ['Số ' + n(r.Wt, 3) + ' (byte dây / khung đồ chơi) ở đâu ra?', 'Byte dây mỗi khung thật thu nhỏ theo tỉ lệ ô đồ chơi / ô thật (bước 6).'],
       ['Khung GFP có bị cắt ở ranh giới khung server không?', 'Không. Luồng byte GFP chạy liên tục; phần còn lại sang khung sau.'],
-      [vc ? 'Sao VC-4-7v không có cột OH/RES?' : 'Cột OH/RES của OPU2 ở đâu?', vc ? 'Lưới chỉ vẽ vùng tải C-4-7v. POH (cột 1 mỗi VC-4) không vẽ; byte rải lần lượt qua 7 thành viên (G.707 Phụ lục XIV).' : 'OH OPU ở cột 15–16 (PSI, RES), ngoài 3 808 cột tải 17–3824 nên không tính vào 15 232 byte.'],
+      [vc ? 'Sao VC-4-7v không có cột OH/RES?' : 'Cột OH/RES của OPU2 ở đâu?', vc ? 'Lưới mô phỏng là C-4-7v, vốn không có POH. POH có 7 cột, mỗi VC-4 một cột riêng (cột 1 của VC-4 đó), không có cột chung ở trước (hình ở bước 2).' : 'OH OPU ở cột 15–16 (PSI, RES), ngoài 3 808 cột tải 17–3824 nên không tính vào 15 232 byte.'],
       ['Khung thật ' + r.rows + ' hàng, đồ chơi ' + r.tRows + ' hàng?', 'Đồ chơi chỉ thu nhỏ (chọn được cỡ). Tỉ lệ byte dây / ô giữ nguyên, nên vị trí đếm theo ô từ đầu giống khung thật; chỉ cách chia khung khác.']
     ];
     return '<section class="card calc-card" id="gc-q" aria-labelledby="gc-q-t"><div class="section-title"><h2 id="gc-q-t">Thắc mắc thường gặp</h2></div>' +
       '<dl class="gc-faq">' + Q.map(function (q) { return '<dt>' + esc(q[0]) + '</dt><dd>' + q[1] + '</dd>'; }).join('') + '</dl></section>';
   }
 
-  function step(i, title, say, F) {
+  function step(i, title, say, F, extra) {
     F = (F || []).filter(Boolean);
     return '<li class="cm-step"><h3 class="calc-h3">' + i + '. ' + esc(title) + '</h3>' + (say ? '<p class="calc-note">' + say + '</p>' : '') +
-      (F.length ? '<div class="cm-fbox">' + F.map(function (f) { return '<p class="cm-f"><code>' + esc(f) + '</code></p>'; }).join('') + '</div>' : '') + '</li>';
+      (F.length ? '<div class="cm-fbox">' + F.map(function (f) { return '<p class="cm-f"><code>' + esc(f) + '</code></p>'; }).join('') + '</div>' : '') + (extra || '') + '</li>';
+  }
+
+  /** G.707 Hình 11-3 + Phụ lục XIV: C-4-7v (không POH) rải cột lần lượt vào 7 VC-4, mỗi VC-4 một cột POH riêng. */
+  function vcgFig() {
+    var X = 7, HUE = [212, 150, 32, 335, 268, 95, 188], POH = ['J1', 'B3', 'C2', 'G1', 'F2', 'H4', 'F3', 'K3', 'N1'];
+    var fill = function (k) { return 'hsl(' + HUE[k - 1] + ' 70% 55% / .35)'; }, stroke = function (k) { return 'hsl(' + HUE[k - 1] + ' 60% 42%)'; };
+    var mem = function (c) { return (c - 1) % X + 1; };
+    var t = function (x, y, s, a) { return '<text x="' + x + '" y="' + y + '"' + (a || '') + '>' + s + '</text>'; };
+    var s = '', w = 22, x0 = 58, y0 = 26, h0 = 44, cols = [], x, i;
+    for (i = 1; i <= 14; i++) cols.push(i);
+    cols.push(0);
+    for (i = 1814; i <= 1820; i++) cols.push(i);
+    s += t(0, y0 + 19, 'C-4-7v', ' font-weight="600"') + t(0, y0 + 33, '(không POH)', ' class="m"');
+    x = x0;
+    cols.forEach(function (c) {
+      if (!c) { s += t(x + 14, y0 + h0 / 2 + 4, '…', ' text-anchor="middle"'); x += 28; return; }
+      s += '<rect x="' + x + '" y="' + y0 + '" width="' + w + '" height="' + h0 + '" fill="' + fill(mem(c)) + '" stroke="' + stroke(mem(c)) + '"/>' +
+        t(x + w / 2, y0 - 5, c, ' text-anchor="middle" class="m"' + (c > 999 ? ' style="font-size:8px"' : '')) + t(x + w / 2, y0 + h0 / 2 + 4, '#' + mem(c), ' text-anchor="middle" font-size="10"');
+      x += w;
+    });
+    s += t(x + 8, y0 + 17, '9 × 1 820 cột') + t(x + 8, y0 + 31, '= 16 380 byte', ' class="m"');
+    var bw = 88, gap = 5, y1 = 136, rh = 11, H = 9 * rh, bx = function (k) { return 2 + (k - 1) * (bw + gap); };
+    s += '<line x1="' + (x0 + w / 2) + '" y1="' + (y0 + h0) + '" x2="' + (bx(1) + 28) + '" y2="' + (y1 - 2) + '" class="a"/>';
+    for (var k = 1; k <= X; k++) {
+      var b = bx(k), cx = b + 18;
+      s += t(b + bw / 2, y1 - 19, 'VC-4 #' + k, ' text-anchor="middle" font-weight="600"') + t(b + bw / 2, y1 - 6, 'SQ = ' + (k - 1), ' text-anchor="middle" class="m"');
+      s += '<rect x="' + b + '" y="' + y1 + '" width="18" height="' + H + '" class="poh"/>';
+      POH.forEach(function (p, r) { s += t(b + 9, y1 + r * rh + 8.5, p, ' text-anchor="middle" font-size="7.5"'); });
+      [k, k + X, 0, 1813 + k].forEach(function (c) {
+        if (!c) { s += t(cx + 5, y1 + H / 2 + 3, '…', ' text-anchor="middle"'); cx += 10; return; }
+        s += '<rect x="' + cx + '" y="' + y1 + '" width="20" height="' + H + '" fill="' + fill(k) + '" stroke="' + stroke(k) + '"/>' +
+          t(cx + 10, y1 + H / 2 + 3, c, ' text-anchor="middle" font-size="8"');
+        cx += 20;
+      });
+      [[9, '1'], [28, '2'], [48, '3'], [78, '261']].forEach(function (q) { s += t(b + q[0], y1 + H + 12, q[1], ' text-anchor="middle" class="m"'); });
+    }
+    s += t(0, y1 + H + 28, 'Số trong ô màu = cột C-4-7v đặt ở cột đó của VC-4. Hàng số nhỏ dưới = cột của VC-4 (1 = POH, 2…261 = C-4).', ' class="m"');
+    return '<figure class="gc-fig"><div class="gc-fig-scroll"><svg viewBox="0 0 650 ' + (y1 + H + 34) + '" role="img" aria-label="C-4-7v rải cột vào 7 VC-4, mỗi VC-4 có một cột POH riêng">' + s + '</svg></div>' +
+      '<figcaption><ul class="gc-fig-list">' +
+      '<li><b>POH: 7 cột, không chung.</b> Mỗi VC-4 có 1 cột POH riêng (cột 1 của nó, 9 byte J1…N1) → 7 × 9 = 63 byte POH mỗi 125 µs. C2 = 0x1B (GFP), H4 mang MFI + SQ.</li>' +
+      '<li><b>Không có cột POH nào “ở trước” khối 1 820 cột.</b> 7 VC-4 đi trong 7 AU-4 riêng (có thể khác đường, trễ khác nhau); đầu thu bù trễ theo MFI, xếp theo SQ rồi mới ghép lại thành C-4-7v.</li>' +
+      '<li><b>Rải byte:</b> byte 1 → VC-4 #1, byte 2 → #2 … byte 7 → #7, byte 8 quay lại #1 cột kế tiếp. Cột c của C-4-7v ở VC-4 #((c − 1) mod 7) + 1, cột ⌈c / 7⌉ + 1.</li>' +
+      '<li><b>Khác VC-4-Xc (ghép liền kề):</b> chỉ 1 bộ POH chung ở cột 1, cột 2…X là chèn cố định (G.707 Hình 11-1).</li>' +
+      '</ul><span class="calc-note">Nguồn: ITU-T G.707 (01/2007) §11.2, Hình 11-3; Phụ lục XIV (Hình XIV.1).</span></figcaption></figure>';
   }
 
   function stepsHtml(sc, r) {
@@ -133,10 +177,11 @@
       ['trên dây = L + preamble/SFD + IFG = ' + r.L + ' + ' + r.pre + ' + ' + r.ifg + ' = ' + r.wire + ' byte',
         'khung GFP = L + core ' + r.core + ' + payload header ' + r.ph + ' = ' + r.L + ' + ' + (r.core + r.ph) + ' = ' + r.gfpLen + ' byte']));
     h.push(step(2, 'Vùng tải B và chu kỳ T của ' + srv,
-      vc ? '7 VC-4, mỗi C-4 có 9 × 260 byte; POH không tính. Khung SDH luôn 125 µs.' : 'Vùng tải OPU2 là cột 17–3824 (cột 15–16 là OH OPU). T là thời gian một khung ODU2 (4 × 3 824 cột × 8 bit).',
-      [vc ? 'B = 9 hàng × 1 820 cột = 7 × 9 × 260 = ' + n(r.B, 0) + ' byte' : 'B = 4 hàng × 3 808 cột = ' + n(r.B, 0) + ' byte',
+      vc ? '7 VC-4 riêng, mỗi VC-4 là 9 hàng × 261 cột: cột 1 là POH của chính nó, 260 cột sau là C-4. Bỏ 7 cột POH, ghép 7 C-4 lại thành C-4-7v (hình dưới). Khung SDH luôn 125 µs.' : 'Vùng tải OPU2 là cột 17–3824 (cột 15–16 là OH OPU). T là thời gian một khung ODU2 (4 × 3 824 cột × 8 bit).',
+      [vc ? 'mỗi VC-4 = 1 cột POH + 260 cột C-4 = 261 cột → 7 VC-4 = 7 cột POH + 7 × 260 cột C-4' : '',
+        vc ? 'B = 9 hàng × 1 820 cột = 7 × 9 × 260 = ' + n(r.B, 0) + ' byte' : 'B = 4 hàng × 3 808 cột = ' + n(r.B, 0) + ' byte',
         vc ? 'T = ' + n(r.T, 0) + ' µs' : 'T = 4 × 3 824 × 8 bit / f_ODU2 = ' + n(oduBits, 0) + ' / ' + n(fOdu, 3) + ' kbit/s = ' + n(r.T, 4) + ' µs',
-        'tốc độ vùng tải = B × 8 / T = ' + n(r.fP, 3) + ' kbit/s']));
+        'tốc độ vùng tải = B × 8 / T = ' + n(r.fP, 3) + ' kbit/s'], vc ? vcgFig() : ''));
     h.push(step(3, 'W: byte dây client đến trong một khung ' + srv,
       'So W với B: ' + (r.ratio < 1 ? 'W &lt; B, dây chậm hơn vùng tải nên luôn còn chỗ cho Idle.' : 'W &gt; B một chút, nhưng bỏ 20 B preamble/IFG mà chỉ thêm 8 B header nên GFP vẫn vừa.'),
       ['W = f_client × T / 8 = ' + n(r.fC, 0) + ' kbit/s × ' + n(r.T, 4) + ' µs / 8 = ' + n(r.W, 3) + ' byte',
