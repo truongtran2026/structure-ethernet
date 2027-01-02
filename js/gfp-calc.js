@@ -53,7 +53,7 @@
     return out;
   }
 
-  var api = { compute: compute, parseSub: parseSub };
+  var api = { compute: compute, parseSub: parseSub, vcgFig: vcgFig };
   root.GfpCalc = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 

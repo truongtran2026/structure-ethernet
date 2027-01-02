@@ -2832,3 +2832,7 @@ body.app-full .pv-pickl { display: inline-flex; }
 }
 #view-conn .stack-head > :first-child { flex-basis: 300px; }
 .cface-card .section-title .ctoolbar { row-gap: 4px; }
+.sim-vcg { margin-top: var(--s2); min-width: 0; max-width: 100%; }
+.sim-vcg .gc-fig, .sim-vcg .gc-fig-scroll { min-width: 0; max-width: 100%; }
+.sim-vcg > summary { font-size: var(--fs-sm); }
+.sim-vcg .gc-fig svg { max-width: 900px; }

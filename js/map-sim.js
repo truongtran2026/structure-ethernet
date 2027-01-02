@@ -1104,7 +1104,10 @@
         (impHit ? '<a class="btn btn--sm" data-simlab="' + esc(impHit.lab.id) + '" data-simunit="' + esc(impU) + '" href="#lab/' + esc(impHit.lab.id) + '">' + ico('boxes') + 'Xem ' + esc(nameOfUnit(impU)) + ' trong lab ' + esc(impHit.lab.name || impHit.lab.id) + '</a>' : '') +
         (cm ? '<a class="btn btn--sm" data-simcm="' + esc(cm.id) + '" href="#calc/cm/' + esc(cm.id) + '" title="Mở công cụ Tính Cm với kịch bản và độ lệch clock đang chọn">' + ico('sigma') + 'Tính Cm kịch bản này</a>' : '') +
         (sc.method === 'GFP-F' && root.GfpCalcView ? '<a class="btn btn--sm" data-simgfp="' + esc(sc.id) + '" href="#calc/gfp/' + esc(sc.id) + '" title="Mở công cụ Tính GFP-F với L, tải và cỡ khung đồ chơi đang chọn">' + ico('calculator') + 'Tính GFP-F kịch bản này</a>' : '') +
-      '</div>' : '') + '</section>';
+      '</div>' : '') +
+      // VC-4-7v: hình POH từng thành viên (dùng chung với Tính GFP-F), mặc định thu gọn
+      (sc && sc.server === 'vc-4-7v' && root.GfpCalc && root.GfpCalc.vcgFig ? '<details class="sim-vcg"><summary>Cột POH của VC-4-7v ở đâu? (7 VC-4, mỗi VC-4 một cột POH riêng)</summary>' + root.GfpCalc.vcgFig() + '</details>' : '') +
+      '</section>';
   }
   /** Mục "Liên quan" của bảng chi tiết: khung tra cứu liên quan + chuẩn. */
   function relatedHtml(sc) {
