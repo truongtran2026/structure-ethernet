@@ -219,6 +219,45 @@ if (TCM) {
   }
 }
 
+// TMAPS PDH-bit có just.jc.sets (Z18, schema mục 5): tô từng ô theo loại, kiểm phủ kín lưới, carry, budget, bảng JC.
+// Các kiểm TMAPS khác vẫn ở _workspace/I1_transport-expert_tmaps-check.cjs.
+const span = (v, max) => v == null ? Array.from({ length: max }, (_, i) => i + 1) : typeof v === "number" ? [v]
+  : v.length === 2 && v[1] >= v[0] ? Array.from({ length: v[1] - v[0] + 1 }, (_, i) => v[0] + i) : v.slice();
+for (const t of TMAPS) {
+  const J = t.just, sets = J?.jc?.sets;
+  if (!sets) continue;
+  const w = `TMAPS "${t.id}"`, fr = t.frame, R = fr.rows, C = fr.cols, c0 = fr.firstCol || 1;
+  const grid = new Array(R * C).fill(null), n = {};
+  const put = (r, c, k) => {
+    const gc = c - c0;
+    if (!(r >= 1 && r <= R && gc >= 0 && gc < C)) { err(`${w}: ô ${k} (${r}, ${c}) ngoài lưới ${R}×${C}`); return; }
+    const i = (r - 1) * C + gc;
+    if (grid[i]) err(`${w}: ô (${r}, ${c}) vừa là ${grid[i]} vừa là ${k}`); else { grid[i] = k; n[k] = (n[k] || 0) + 1; }
+  };
+  const area = (o, k) => { for (const r of o.row != null ? [o.row] : span(o.rows, R)) for (const c of o.col != null ? [o.col] : span(o.cols, C)) put(r, c, k); };
+  (t.oh || []).forEach((o) => area(o, "oh"));
+  (t.fixedStuff || []).forEach((o) => area(o, "fs"));
+  sets.forEach((s) => (s.cells || []).forEach(([r, c]) => put(r, c, "jc")));
+  for (const k of ["njo", "pjo"]) if (J[k]) { put(J[k].row, J[k].col, k); if (!J[k].abbr || !J[k].label) err(`${w}: just.${k} cần abbr + label khi có jc.sets`); }
+  n.data = grid.filter((x) => !x).length;
+  const opp = (n.njo || 0) + (n.pjo || 0);
+  if (t.sim.carry.fixed !== n.data || t.sim.carry.min !== n.data || t.sim.carry.max !== n.data + opp) err(`${w}: carry phải {fixed: ${n.data}, min: ${n.data}, max: ${n.data + opp}} theo ô đếm được`);
+  for (const k of ["oh", "fs", "jc", "data", "njo", "pjo"]) {
+    const b = (t.budget || []).filter((x) => x.kind === k).reduce((a, x) => a + x.cells, 0);
+    if (b !== (n[k] || 0)) err(`${w}: budget ${k} ${b} ≠ ô đếm được ${n[k] || 0}`);
+  }
+  if (!J.jc.vote) err(`${w}: jc.vote thiếu`);
+  if (J.jc.rows || J.jc.col) err(`${w}: có jc.sets thì bỏ jc.rows/col`);
+  for (const s of sets) if (!s.name || !J[s.controls]) err(`${w}: jc.sets "${s.name}" controls "${s.controls}" không có trong just`);
+  for (const e of J.table || []) {
+    const g = String(e.jc).split(" ");
+    if (g.length !== sets.length || g.some((x, i) => x.length !== sets[i].cells.length || !/^(0+|1+)$/.test(x))) { err(`${w}: table jc "${e.jc}" không khớp độ dài nhóm ${sets.map((s) => s.cells.length).join(" ")}`); continue; }
+    g.forEach((x, i) => { const want = x[0] === "0" ? "dữ liệu" : "chèn"; if (e[sets[i].controls] !== want) err(`${w}: table "${e.jc}": ${sets[i].controls} phải "${want}"`); });
+  }
+  if (!(J.table || []).some((e) => /danh định/.test(e.meaning))) err(`${w}: table cần một dòng "danh định"`);
+  tcmRows.push(`  [TMAPS] ${t.id.padEnd(16)} ${R}×${C}: ` + ["oh", "fs", "jc", "njo", "pjo", "data"].map((k) => `${k} ${n[k] || 0}`).join(", "));
+}
+
 console.log(`Frame: ${Object.keys(FR).length}, Unit: ${Object.keys(MUX).length}, Lab: ${LABS.length}, TCM: ${TCM?.presets?.length || 0}, File: ${files.join(", ")}`);
 for (const [k, s, r] of table) console.log(`  ${k.padEnd(14)} ${s.padEnd(10)} ${r} kbps`);
 if (tcmRows.length) console.log("TCM – cm danh định mỗi kỳ:\n" + tcmRows.join("\n"));

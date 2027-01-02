@@ -10,6 +10,7 @@
 //   ITU-T G.707/Y.1322 (01/2007): §10.6 (GFP vào C-n, C2 = 0x1B), §11.2 (VC-4-Xv), Appendix XIV (thứ tự rải byte vào VCG).
 //   G.709 06/2020 §17.13, §17.13.2, Hình 17-23…17-25, Bảng 17-16…17-18 (BMP 400GBASE-R → OPUflex, căn 2 bit khối 66B, khối RC) – GD13.
 //   ITU-T G.742 (11/88) §3–§5 (E2: 4 E1 ghép xen bit, chèn dương), G.703 (dung sai ±50/±30 ppm).
+//   ITU-T G.707/Y.1322 (01/2007) §10.1.4.1 + Hình 10-8 (E1 → C-12), §10.1.2.2 + Hình 10-5 + Ghi chú (E3 → C-3) – Z18; G.703 §11 (E3 ±20 ppm).
 //   OIF FlexE IA 2.2 (OIF-FLEXE-02.2): §5.2.1.2 (thích ứng tốc độ client bằng chèn/xoá Idle theo IEEE 802.3 82.2.3.6), §6.7, §6.8.
 // Quy ước toạ độ: row/col theo ĐÁNH SỐ CỦA CHUẨN (1-based; OTN: cột 15–16 là OPU OH, 17–3824 là OPU payload).
 // File này KHÔNG đọc TMUX/TFRAMES lúc nạp (validator nạp theo thứ tự tên file) – mọi tốc độ ghi bằng biểu thức từ chuẩn.
@@ -415,14 +416,18 @@ window.TMAPS = window.TMAPS || [];
         "Khung Ethernet → khung GFP-F (L + 8 byte) như với OPU; không có khung thì phát GFP Idle.",
         "VC-4-7v có 7 × 2340 = 16 380 byte tải mỗi 125 µs (1 048 320 kbit/s) – lớn hơn 1 Gbit/s một chút.",
         "Byte GFP thứ 1 vào VC-4 #1 cột 1 hàng 1, byte 2 vào VC-4 #2 cột 1 hàng 1 … byte 8 quay lại VC-4 #1 cột 2 (Appendix XIV) – lưới 1820 cột ở đây là 7 thành viên xen từng cột.",
-        "Mỗi thành viên có POH riêng (C2 = 0x1B GFP; H4 mang MFI/SQ cho VCAT) và đi đường riêng; đầu thu bù trễ vi sai rồi ghép lại theo SQ.",
+        "Mỗi thành viên có POH riêng (cột 1 của VC-4 đó: C2 = 0x1B GFP; H4 mang MFI/SQ cho VCAT) – 7 cột POH, không có cột chung – và đi đường riêng; đầu thu bù trễ vi sai rồi ghép lại theo SQ.",
         "Tải đầy khung 1518: 1 000 000 × 1526/1538 ≈ 992 198 kbit/s ≈ 94,65% VCG → ≈ 877 byte Idle mỗi 125 µs; khung 64: ≈ 81,8%."
       ],
       clientKbps: 1000000, serverPayloadKbps: cap,
       ppm: { client: 100, server: 4.6, note: "SDH: đồng hồ mạng ±4,6 ppm (G.813) – CHƯA XÁC MINH trong nguồn đã đọc; với GFP-F không ảnh hưởng vì Idle co giãn." },
-      frame: { rows: 9, cols: 1820, cellBits: 8, firstCol: 1, periodUs: 125, interleave: 7,
-        note: "C-4-7v: cột c thuộc thành viên VC-4 #((c − 1) mod 7) + 1, cột thứ ⌈c/7⌉ của C-4 thành viên đó (Appendix XIV). POH (cột 1 mỗi VC-4) không vẽ." },
-      oh: [],
+      frame: { rows: 9, cols: 1820, cellBits: 8, firstCol: 8, ohCols: [1, 2, 3, 4, 5, 6, 7], ohColLabels: ["#1", "#2", "#3", "#4", "#5", "#6", "#7"], ohColsToy: false,
+        periodUs: 125, interleave: 7,
+        note: "Chế độ Thực tế vẽ 7 VC-4 như đã căn thẳng hàng (sau bù trễ) và xen từng cột: cột 1–7 = POH của VC-4 #1…#7 (mỗi VC-4 một cột J1…N1, không chung), cột 8–1827 = 1 820 cột C-4-7v; cột c của C-4-7v (c = cột lưới − 7) thuộc VC-4 #((c − 1) mod 7) + 1, cột ⌈c/7⌉ + 1 của VC-4 đó (Appendix XIV). Ngoài mạng mỗi VC-4 trôi trong AU-4 riêng nên J1 của chúng không thẳng hàng. Chế độ Minh hoạ chỉ vẽ vùng tải." },
+      oh: [["J1", "Path Trace – vết luồng của VC-4 này"], ["B3", "BIP-8 của VC-4 này"], ["C2", "Nhãn tín hiệu = 0x1B (GFP)"], ["G1", "Trạng thái luồng: REI, RDI"],
+        ["F2", "Kênh người dùng"], ["H4", "MFI + SQ (VCAT): đầu thu bù trễ và xếp thứ tự thành viên"], ["F3", "Kênh người dùng"], ["K3", "APS bậc cao / kênh dữ liệu"], ["N1", "Giám sát kết nối nối tiếp (TCM)"]]
+        .map(function (x, i) { return { row: i + 1, cols: [1, 7], abbr: x[0], noBox: true, note: x[1] + " – mỗi VC-4 thành viên một byte riêng." }; })
+        .concat([{ rows: [1, 9], cols: [1, 7], abbr: "POH ×7", note: "7 cột POH, mỗi VC-4 thành viên một cột J1…N1 (không chung); kính lúp ở đầu hàng để xem." }]),
       fixedStuff: [],
       gfp: Object.assign({}, GFP_ETH, {
         capacityBytesPerFrame: P,
@@ -505,6 +510,155 @@ window.TMAPS = window.TMAPS || [];
         { kind: "data", cells: 4 * 205, note: "205 bit cố định × 4 nhánh." }, { kind: "pjo", cells: 4, note: "1 bit cơ hội chèn × 4 nhánh." } ],
       sim: { entity: "bit", entityBits: 1, perTributary: true, perFrame: { nom: c, min: lo(c, 50, 30), max: hi(c, 50, 30) }, carry: { fixed: 205, min: 205, max: 206 }, locked: false },
       note: "T = 848 / 8448 ms ≈ 100,379 µs; bit E1/khung = 2048 × T ≈ 205,5758 → tỉ số chèn = 206 − 205,5758 ≈ 0,424 (G.742). Biên ≈ 205,5593 … 205,5922 luôn trong 205…206. serverPayloadKbps = 8448 × 206/848 ≈ 2052,1 kbit/s: dung lượng tối đa cho một nhánh."
+    });
+  })();
+
+  // =====================================================================
+  // 11. PDH-bit qua SDH – E1 → C-12 (VC-12) và E3 → C-3 (VC-3), G.707 §10.1.4.1 / §10.1.2.2
+  // Chèn bit chỉ ở bước này; VC-12/VC-3 → TU → AU-4 → STM-1 bù bằng con trỏ (theo byte).
+  // Lưới dựng từ chuỗi loại bit mỗi hàng (một ký tự = một bit): P POH, R chèn cố định, O overhead, D dữ liệu,
+  // a = C1, b = C2, s = S1, t = S2. fixedStuff/oh/jc.sets/njo/pjo rút ra từ chuỗi; budget/carry ghi số của G.707 (1023/1431 D…) để validator đối chiếu.
+  // =====================================================================
+  (function () {
+    function rep(ch, n) { return new Array(n + 1).join(ch); }
+    // Dải cột liên tiếp cùng ký tự ch; dải giống nhau ở các hàng liền nhau gộp thành rows [đầu, cuối].
+    function runsOf(rowT, ch) {
+      var out = [];
+      rowT.forEach(function (s, ri) {
+        for (var b = 0; b < s.length; b++) {
+          if (s.charAt(b) !== ch) continue;
+          var e = b; while (e + 1 < s.length && s.charAt(e + 1) === ch) e++;
+          var r = ri + 1, prev = out.filter(function (o) { return o.cols[0] === b + 1 && o.cols[1] === e + 1 && o.rows[1] === r - 1; })[0];
+          if (prev) prev.rows[1] = r; else out.push({ rows: [r, r], cols: [b + 1, e + 1] });
+          b = e;
+        }
+      });
+      return out;
+    }
+    function cellsOf(rowT, ch) {
+      var out = [];
+      rowT.forEach(function (s, ri) { for (var b = 0; b < s.length; b++) if (s.charAt(b) === ch) out.push([ri + 1, b + 1]); });
+      return out;
+    }
+    function one(rowT, ch) { var c = cellsOf(rowT, ch)[0]; return { row: c[0], col: c[1] }; }
+    var SDH_PPM = 4.6, SDH_NOTE = "SDH: đồng hồ mạng ±4,6 ppm (G.813) – CHƯA XÁC MINH trong nguồn đã đọc.";
+    var CONV = "Quy ước MÔ PHỎNG (không phải luật chuẩn cho bộ ghép bất đồng bộ): S1 là bit chèn, S2 mang dữ liệu khi danh định – theo Ghi chú G.707 §10.1.2.2 cho E3 đồng bộ (C1 = 1, C2 = 0).";
+    var CONV_E1 = CONV + " Với E1 đây là mượn từ Ghi chú §10.1.2.2 của E3; §10.1.4.1 (E1) không có ghi chú tương ứng.";
+
+    // ---------- E1 → C-12: 4 hàng (khung 125 µs của đa khung 500 µs) × 280 bit; bit 1–8 = byte POH ----------
+    var D32 = rep("D", 256), R8 = rep("R", 8);
+    var e1T = [
+      rep("P", 8) + R8 + D32 + R8,                                   // V5 | R | 32 D | R
+      rep("P", 8) + "ab" + "OOOO" + "RR" + D32 + R8,                 // J2 | C1 C2 O O O O R R | 32 D | R
+      rep("P", 8) + "ab" + "OOOO" + "RR" + D32 + R8,                 // N2 | C1 C2 O O O O R R | 32 D | R
+      rep("P", 8) + "ab" + "RRRRR" + "s" + "t" + rep("D", 7 + 248) + R8   // K4 | C1 C2 R R R R R S1 | S2 D×7 | 31 D | R
+    ];
+    var c1 = 1024, T1 = 500;                                           // 2048 kbit/s × 500 µs
+    T.push({
+      id: "pdh-e1-c12", method: "PDH-bit", order: 101,
+      name: "E1 → C-12 / VC-12 (chèn bit, G.707)", client: "e1", server: "vc-12", frames: ["vc-12-e1", "e1"],
+      standard: "ITU-T G.707/Y.1322 (01/2007) §10.1.4.1 (Hình 10-8), §9.3.2 (POH VC-12); G.703 (10/98) §9 (E1 ±50 ppm)",
+      summary: "Chèn bit chỉ ở bước E1 → C-12: mỗi đa khung 500 µs có 1023 bit dữ liệu cố định + 2 bit cơ hội S1, S2 (dung lượng 1023…1025), E1 cần ≈ 1024 bit. Từ VC-12 lên TU-12 → AU-4 → STM-1 là con trỏ, bù theo byte.",
+      steps: [
+        "Một bước mô phỏng = một đa khung VC-12 500 µs: 4 hàng × 280 bit, mỗi hàng là một khung 125 µs bắt đầu bằng byte POH (V5, J2, N2, K4).",
+        "C-12 có 1023 bit dữ liệu D cố định, 8 bit O (dự trữ), 49 bit chèn cố định R, 3 bit C1 + 3 bit C2 (hàng 2–4, bit 9–10) và 2 bit cơ hội S1, S2 (hàng 4, bit 16–17).",
+        "E1 danh định cần 2048 × 500 µs = 1024 bit mỗi đa khung: trong mô phỏng S1 là bit chèn, S2 mang dữ liệu (C1 = 111, C2 = 000) – đây là quy ước mô phỏng, G.707 không bắt buộc.",
+        "E1 nhanh → S1 cũng mang dữ liệu (C1 = 000, 1025 bit); E1 chậm → S2 thành bit chèn (C2 = 111, 1023 bit). Đầu thu biểu quyết 2/3 mỗi bộ C.",
+        "Chèn bit chỉ xảy ra ở đây. VC-12 sau đó vào TU-12, TUG-2, TUG-3, VC-4, AU-4, AUG-1, STM-1: lệch đồng hồ ở các bước đó bù bằng con trỏ, không chèn bit – con trỏ TU-12 (V1V2, V3) bù theo 1 byte, con trỏ AU-4 (H1H2H3) theo 3 byte."
+      ],
+      clientKbps: 2048, serverPayloadKbps: 1025 * 1000 / T1,
+      ppm: { client: 50, server: SDH_PPM, note: "E1 ±50 ppm (G.703 §9). " + SDH_NOTE },
+      frame: { rows: 4, cols: 280, cellBits: 1, firstCol: 1, periodUs: T1, simUnit: "Đa khung", toyMode: "runs",
+        note: "Đa khung VC-12 (140 byte / 500 µs) vẽ theo bit: hàng = khung 125 µs (byte 1 của hàng là POH V5/J2/N2/K4), không vẽ byte V1–V4 của TU-12. " + CONV_E1 },
+      oh: [
+        { row: 1, cols: [1, 8], abbr: "V5", note: "BIP-2, REI, bit 4 (RFI – không định nghĩa cho VC-12), nhãn L1L2L3 = 010 (không đồng bộ), RDI." },
+        { row: 2, cols: [1, 8], abbr: "J2", note: "Vết luồng bậc thấp." },
+        { row: 3, cols: [1, 8], abbr: "N2", note: "TCM bậc thấp." },
+        { row: 4, cols: [1, 8], abbr: "K4", note: "Nhãn mở rộng, VCAT, APS bậc thấp." }
+      ].concat(runsOf(e1T, "O").map(function (o) { return { rows: o.rows, cols: o.cols, abbr: "O", note: "Bit overhead O – dự trữ cho kênh truyền thông tương lai (8 bit mỗi đa khung)." }; })),
+      fixedStuff: runsOf(e1T, "R").map(function (o) { return { rows: o.rows, cols: o.cols, note: "Bit chèn cố định R." }; }),
+      just: {
+        njo: Object.assign(one(e1T, "s"), { abbr: "S1", label: "cơ hội chèn S1", note: "Hàng 4 bit 16 (bit cuối byte C1C2RRRRRS1). Mô phỏng: bình thường là bit chèn; E1 nhanh thì mang thêm 1 bit dữ liệu." }),
+        pjo: Object.assign(one(e1T, "t"), { abbr: "S2", label: "cơ hội chèn S2", note: "Hàng 4 bit 17 (bit đầu byte S2DDDDDDD). Mô phỏng: bình thường mang dữ liệu; E1 chậm thì thành bit chèn." }),
+        jc: { vote: "2/3", sets: [
+          { name: "C1", controls: "njo", cells: cellsOf(e1T, "a") },
+          { name: "C2", controls: "pjo", cells: cellsOf(e1T, "b") }
+        ], note: "Hai bộ 3 bit C1, C2 ở bit 9, 10 của hàng 2–4: C1C1C1 = 000 → S1 là dữ liệu, 111 → S1 là bit chèn; C2 với S2 tương tự. Biểu quyết đa số chống lỗi 1 bit. Bit chèn có giá trị không xác định, đầu thu bỏ qua." },
+        table: [
+          { jc: "111 000", njo: "chèn", pjo: "dữ liệu", meaning: "Danh định (quy ước mô phỏng): S1 chèn, S2 dữ liệu → 1024 bit E1." },
+          { jc: "000 000", njo: "dữ liệu", pjo: "dữ liệu", meaning: "E1 nhanh: cả S1, S2 mang dữ liệu → 1025 bit." },
+          { jc: "111 111", njo: "chèn", pjo: "chèn", meaning: "E1 chậm: cả S1, S2 là bit chèn → 1023 bit." },
+          { jc: "000 111", njo: "dữ liệu", pjo: "chèn", meaning: "S1 dữ liệu, S2 chèn → cũng 1024 bit; hợp lệ theo chuẩn nhưng mô phỏng chọn dòng đầu cho danh định." }
+        ] },
+      budget: [
+        { kind: "oh", cells: 40, note: "POH V5/J2/N2/K4 (4 × 8 bit) + 8 bit O." },
+        { kind: "jc", cells: 6, note: "3 bit C1 + 3 bit C2." },
+        { kind: "fs", cells: 49, note: "Bit chèn cố định R." },
+        { kind: "data", cells: 1023, note: "1023 bit dữ liệu cố định (256 × 3 + 255)." },
+        { kind: "njo", cells: 1, note: "S1." }, { kind: "pjo", cells: 1, note: "S2." }
+      ],
+      sim: { entity: "bit", entityBits: 1, perFrame: { nom: c1, min: lo(c1, 50, SDH_PPM), max: hi(c1, 50, SDH_PPM) }, carry: { fixed: 1023, min: 1023, max: 1025 }, locked: false,
+        tip: "Một nhánh E1 duy nhất vào một VC-12; xem bit C1/C2 ở hàng 2–4 và S1, S2 ở hàng 4 đổi theo ppm." },
+      note: "Bit E1 / đa khung = 2048 kbit/s × 500 µs = 1024; dung lượng 1023 + S1 + S2 = 1023…1025. Biên ±50/±4,6 ppm: 1024 × (1 ∓ 50e-6)/(1 ± 4,6e-6) ≈ 1023,944 … 1024,056 → trung bình ≈ 5,6% đa khung phải đổi S1 hoặc S2 khỏi danh định ở biên. serverPayloadKbps = 1025 bit / 500 µs = 2050 kbit/s (dung lượng tối đa cho E1). " + CONV_E1
+    });
+
+    // ---------- E3 → C-3: 3 hàng (một khung con T1/T2/T3, 125/3 µs) × 672 bit ----------
+    // Mẫu 84 byte mỗi hàng như e3RowTypes() trong data/transport-sdh.js (G.707 Hình 10-5): [R,3D]×4, R R, 3D, [R,3D]×4, R C, 3D, [R,3D]×4, R R, 3D, [R,3D]×4, R C, 3D.
+    var pat = [], p;
+    function rd(n) { for (var q = 0; q < n; q++) pat.push("R", "D", "D", "D"); }
+    rd(4);
+    var dbl = [["R", "R"], ["R", "C"], ["R", "R"], ["R", "C"]];
+    for (p = 0; p < 4; p++) { pat.push(dbl[p][0], dbl[p][1], "D", "D", "D"); if (p < 3) rd(4); }
+    var BYTE = { R: rep("R", 8), D: rep("D", 8), C: "RRRRRRab" };
+    var e3T = [0, 1, 2].map(function (h) {
+      return pat.map(function (ty, i) {
+        if (h === 2 && i === 80) return BYTE.R;                     // hàng 3: byte 81 là R (mỗi khung con chỉ 5 byte C)
+        if (h === 2 && i === 81) return "RRRRRRRs";                 // byte A = R×7 S1
+        if (h === 2 && i === 82) return "tDDDDDDD";                 // byte B = S2 D×7
+        return BYTE[ty];
+      }).join("");
+    });
+    var T3 = 125 / 3, c3 = 34368 * T3 / 1000;                          // 1432 bit / khung con
+    T.push({
+      id: "pdh-e3-c3", method: "PDH-bit", order: 102,
+      name: "E3 → C-3 / VC-3 (chèn bit, G.707)", client: "e3", server: "vc-3", frames: ["vc-3-e3", "e3"],
+      standard: "ITU-T G.707/Y.1322 (01/2007) §10.1.2.2 (Hình 10-5), §9.3.1 (POH VC-3); G.703 (10/98) §11 (E3 ±20 ppm)",
+      summary: "Chèn bit chỉ ở bước E3 → C-3: mỗi khung con (1/3 VC-3, 125/3 µs) có 1431 bit dữ liệu cố định + S1, S2 (dung lượng 1431…1433), E3 cần ≈ 1432 bit. Từ VC-3 lên TU-3 → AU-4 → STM-1 là con trỏ, bù theo byte.",
+      steps: [
+        "C-3 (9 × 84 byte / 125 µs) chia 3 khung con T1, T2, T3 giống hệt nhau, mỗi khung con 3 hàng × 84 byte; một bước mô phỏng = một khung con (3 hàng × 672 bit). Cột POH của VC-3 không vẽ.",
+        "Mỗi khung con: 1431 bit dữ liệu D, 573 bit chèn cố định R, 5 bit C1 + 5 bit C2 (trong byte RRRRRRC1C2 ở byte 39, 81 các hàng 1–2 và byte 39 hàng 3) và S1, S2 (byte A, B ở hàng 3, bit 656–657).",
+        "E3 danh định cần 34 368 × 125/3 µs = 1432 bit mỗi khung con: mô phỏng để S1 là bit chèn, S2 mang dữ liệu (C1 = 11111, C2 = 00000) – quy ước mô phỏng theo Ghi chú §10.1.2.2, không phải luật chuẩn.",
+        "E3 nhanh → S1 cũng mang dữ liệu (1433 bit); E3 chậm → S2 thành bit chèn (1431 bit). Đầu thu biểu quyết đa số 5 bit, chịu được 1–2 bit C lỗi.",
+        "Chèn bit chỉ xảy ra ở đây. VC-3 sau đó vào TU-3, TUG-3, VC-4, AU-4, AUG-1, STM-1 (hoặc thẳng VC-3 → AU-3 → AUG-1): lệch đồng hồ ở các bước đó bù bằng con trỏ, không chèn bit – con trỏ TU-3 bù theo 1 byte, con trỏ AU-4 theo 3 byte."
+      ],
+      clientKbps: 34368, serverPayloadKbps: 1433 * 3 * 8,
+      ppm: { client: 20, server: SDH_PPM, note: "E3 ±20 ppm (G.703 §11). " + SDH_NOTE },
+      frame: { rows: 3, cols: 672, cellBits: 1, firstCol: 1, periodUs: T3, simUnit: "Khung con", toyMode: "runs",
+        note: "Một khung con của C-3 vẽ theo bit (byte b = bit 8(b − 1) + 1 … 8b): hàng h của lưới = hàng h của khung con; T1, T2, T3 có cùng bố cục. " + CONV },
+      oh: [],
+      fixedStuff: runsOf(e3T, "R").map(function (o) { return { rows: o.rows, cols: o.cols, note: "Bit chèn cố định R." }; }),
+      just: {
+        njo: Object.assign(one(e3T, "s"), { abbr: "S1", label: "cơ hội chèn S1", note: "Hàng 3 bit 656 (bit cuối byte A = RRRRRRRS1, byte 82). Mô phỏng: bình thường là bit chèn; E3 nhanh thì mang thêm 1 bit dữ liệu." }),
+        pjo: Object.assign(one(e3T, "t"), { abbr: "S2", label: "cơ hội chèn S2", note: "Hàng 3 bit 657 (bit đầu byte B = S2DDDDDDD, byte 83). Mô phỏng: bình thường mang dữ liệu; E3 chậm thì thành bit chèn." }),
+        jc: { vote: "đa số 5", sets: [
+          { name: "C1", controls: "njo", cells: cellsOf(e3T, "a") },
+          { name: "C2", controls: "pjo", cells: cellsOf(e3T, "b") }
+        ], note: "Hai bộ 5 bit C1, C2 (bit 7, 8 của byte RRRRRRC1C2): C1×5 = 00000 → S1 là dữ liệu, 11111 → S1 là bit chèn; C2 với S2 tương tự. Biểu quyết đa số chống lỗi 1 và 2 bit. Bit chèn có giá trị không xác định, đầu thu bỏ qua." },
+        table: [
+          { jc: "11111 00000", njo: "chèn", pjo: "dữ liệu", meaning: "Danh định (quy ước mô phỏng): S1 chèn, S2 dữ liệu → 1432 bit E3." },
+          { jc: "00000 00000", njo: "dữ liệu", pjo: "dữ liệu", meaning: "E3 nhanh: cả S1, S2 mang dữ liệu → 1433 bit." },
+          { jc: "11111 11111", njo: "chèn", pjo: "chèn", meaning: "E3 chậm: cả S1, S2 là bit chèn → 1431 bit." },
+          { jc: "00000 11111", njo: "dữ liệu", pjo: "chèn", meaning: "S1 dữ liệu, S2 chèn → cũng 1432 bit; hợp lệ theo chuẩn nhưng mô phỏng chọn dòng đầu cho danh định." }
+        ] },
+      budget: [
+        { kind: "jc", cells: 10, note: "5 bit C1 + 5 bit C2." },
+        { kind: "fs", cells: 573, note: "573 bit chèn cố định R." },
+        { kind: "data", cells: 1431, note: "1431 bit dữ liệu cố định." },
+        { kind: "njo", cells: 1, note: "S1." }, { kind: "pjo", cells: 1, note: "S2." }
+      ],
+      sim: { entity: "bit", entityBits: 1, perFrame: { nom: c3, min: lo(c3, 20, SDH_PPM), max: hi(c3, 20, SDH_PPM) }, carry: { fixed: 1431, min: 1431, max: 1433 }, locked: false,
+        tip: "Một nhánh E3 duy nhất vào một VC-3; mỗi bước là một khung con (3 khung con / 125 µs) – C1/C2 ở byte 39 và 81 của hàng 1–3 (hàng 3 chỉ có byte 39), S1, S2 ở hàng 3 byte 82–83." },
+      note: "Bit E3 / khung con = 34 368 kbit/s × 125/3 µs = 1432; dung lượng 1431 + S1 + S2 = 1431…1433. Biên ±20/±4,6 ppm: ≈ 1431,965 … 1432,035. serverPayloadKbps = 1433 bit × 3 khung con × 8000 /s = 34 392 kbit/s. " + CONV
     });
   })();
 })();

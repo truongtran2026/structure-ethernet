@@ -117,7 +117,7 @@
     function mark(o, type, outLabel) {
       var rs = rowsOf(o, rows), cs = colsOf(o, maxCol), hit = 0, miss = [];
       for (var f = 1; f <= mf; f++) rs.forEach(function (r) { cs.forEach(function (c) { var i = at(r, c, f); if (i >= 0) { base[i] = type; hit++; } else if (f === 1) miss.push([r, c]); }); });
-      if (outLabel && (miss.length || !cs.length)) P.ohOut.push({ abbr: o.abbr || outLabel, note: o.note || '', where: placeText(o) });
+      if (outLabel && !o.noBox && (miss.length || !cs.length)) P.ohOut.push({ abbr: o.abbr || outLabel, note: o.note || '', where: placeText(o) });
       return hit;
     }
     (sc.fixedStuff || []).forEach(function (fs) { mark(fs, T.FS); });
@@ -127,7 +127,7 @@
       var opp = [];
       ['njo', 'pjo'].forEach(function (k) {
         var p = J[k]; if (!p) return;
-        opp.push({ key: k, row: +p.row, col: +p.col, cell: at(+p.row, +p.col), note: p.note || '' });
+        opp.push({ key: k, row: +p.row, col: +p.col, cell: at(+p.row, +p.col), note: p.note || '', abbr: p.abbr || k.toUpperCase(), label: p.label || '' });
       });
       var table = (J.table || []).map(function (e) {
         var o = { jc: String(e.jc != null ? e.jc : ''), njo: e.njo, pjo: e.pjo, meaning: e.meaning || '' };
@@ -146,7 +146,11 @@
       if (J.jc) {
         // JC/Cj nằm trong lưới (PDH) → tô; ngoài lưới (OTN: cột OH 16) → hộp OH bên trái
         var jcIn = 0;
-        listOf(J.jc.rows, rows).forEach(function (r) { var i = at(r, +J.jc.col); if (i >= 0) { base[i] = T.JC; jcIn++; } });
+        if (Array.isArray(J.jc.sets)) {
+          // nhiều nhóm bit điều khiển (G.707 C1/C2): ô → [nhóm, thứ tự bit trong nhóm] để lấy ký tự tương ứng của res.jc ("111 000")
+          P.just.sets = J.jc.sets; P.just.jcCell = {};
+          J.jc.sets.forEach(function (s, si) { (s.cells || []).forEach(function (rc, k) { var i = at(+rc[0], +rc[1]); if (i >= 0) { base[i] = T.JC; jcIn++; P.just.jcCell[i] = [si, k]; } }); });
+        } else listOf(J.jc.rows, rows).forEach(function (r) { var i = at(r, +J.jc.col); if (i >= 0) { base[i] = T.JC; jcIn++; } });
         P.just.jcInGrid = jcIn > 0;
       }
     }
@@ -234,6 +238,41 @@
   }
 
   /**
+   * frame.toyMode "runs" (C-12, C-3: lưới bit có R/O/C/S rải khắp hàng): nén các cột thật LIÊN TIẾP có cùng véc-tơ loại ô theo hàng
+   * thành 1 cột đồ chơi. Cột có ô JC hoặc cơ hội chèn luôn đứng riêng (không bao giờ gộp 2 ô đặc biệt vào 1 ô).
+   * Dải toàn dữ liệu được chia thêm cột (theo độ dài) cho tổng ≈ target; số dải > target thì giữ nguyên số dải.
+   * Trả { cols, map: Int32Array (cột lưới thật 0-based → cột đồ chơi 0-based), list: [{ a, b, n }] (cột thật đầu/cuối 0-based, số cột đồ chơi) }.
+   */
+  function toyRuns(R, sc, target) {
+    var ohId = {}, key = [], list = [], r, gc;
+    (sc.oh || []).forEach(function (o, j) { rowsOf(o, R.rows).forEach(function (rr) { colsOf(o, 99999).forEach(function (c) { var i = R.at(rr, c); if (i >= 0) ohId[i] = j; }); }); });
+    for (gc = 0; gc < R.cols; gc++) {
+      var v = [], sp = false, allD = true;
+      for (r = 0; r < R.rows; r++) {
+        var i = r * R.cols + gc, t = R.base[i];
+        if (t === T.JC || t === T.JDATA) sp = true;
+        if (t !== T.EMPTY) allD = false;
+        v.push(t === T.OH ? 'o' + ohId[i] : t);
+      }
+      key.push({ k: sp ? 's' + gc : v.join(','), d: allD });
+    }
+    for (gc = 0; gc < R.cols; gc++) {
+      var last = list[list.length - 1];
+      if (last && last.k === key[gc].k) last.b = gc; else list.push({ a: gc, b: gc, k: key[gc].k, d: key[gc].d, n: 1 });
+    }
+    var dRuns = list.filter(function (x) { return x.d; }), dLen = dRuns.reduce(function (s, x) { return s + x.b - x.a + 1; }, 0);
+    var slots = Math.max(0, target - (list.length - dRuns.length));
+    dRuns.forEach(function (x) { x.n = Math.max(1, Math.min(x.b - x.a + 1, Math.round((x.b - x.a + 1) * slots / Math.max(1, dLen)))); });
+    var map = new Int32Array(R.cols), at0 = 0;
+    list.forEach(function (x) {
+      var len = x.b - x.a + 1;
+      for (var c = x.a; c <= x.b; c++) map[c] = at0 + Math.floor((c - x.a) * x.n / len);
+      at0 += x.n;
+    });
+    return { cols: at0, map: map, list: list };
+  }
+
+  /**
    * Khung nhỏ cùng luật: giữ OH/NJO/PJO/JC/FS ở vị trí tương đối, chỉ thu nhỏ số cột (và hàng nếu > 5).
    * Ánh xạ cột: cột OH (trước firstCol) giữ nguyên; nửa đầu vùng tải giữ đúng chỉ số (PJO cột 17, bit chèn PDH cột 5…);
    * phần sau co theo tỉ lệ (FS cột 1905–1920 của 3808 → 1 cột giữa khung nhỏ).
@@ -245,8 +284,11 @@
     var dim = opt && opt.rows && opt.cols ? [+opt.rows, +opt.cols] : TOY_DIM[m] || [4, 16];
     var rows = opt && opt.rows ? dim[0] : R.rows <= 5 ? R.rows : dim[0], cols = Math.min(R.cols, dim[1]);
     var col0 = R.col0, step = R.colStep, keep = Math.floor(cols / 2);
+    var runs = fr.toyMode === 'runs' ? toyRuns(R, sc, dim[1]) : null;
+    if (runs) { rows = R.rows; cols = runs.cols; }
     function mc(c) {
       c = +c;
+      if (runs) return c < col0 ? c : col0 + runs.map[Math.round((c - col0) / step)];
       if (c < col0) return c;
       var d = Math.round((c - col0) / step);
       if (d < keep) return col0 + d;
@@ -270,11 +312,14 @@
       return c;
     }
     var d = Object.assign({}, sc, {
-      frame: Object.assign({}, fr, { rows: rows, cols: cols, firstCol: col0, colStep: 1, multiframe: 1, interleave: 0 }),
-      oh: (sc.oh || []).map(mapPos), fixedStuff: (sc.fixedStuff || []).map(mapPos), fixedStuffReal: sc.fixedStuffReal || sc.fixedStuff,
+      frame: Object.assign({}, fr, { rows: rows, cols: cols, firstCol: col0, colStep: 1, multiframe: 1, interleave: 0 }, fr.ohColsToy === false && rows < R.rows ? { ohCols: [] } : {}),
+      oh: fr.ohColsToy === false && rows < R.rows ? [] : (sc.oh || []).map(mapPos), fixedStuff: (sc.fixedStuff || []).map(mapPos), fixedStuffReal: sc.fixedStuffReal || sc.fixedStuff,
       sim: Object.assign({}, sc.sim || {}, { perFrame: null, carry: null })
     });
     if (sc.just) d.just = Object.assign({}, sc.just, { njo: mapPos(sc.just.njo), pjo: mapPos(sc.just.pjo), jc: mapPos(sc.just.jc) });
+    if (sc.just && sc.just.jc && Array.isArray(sc.just.jc.sets)) d.just.jc.sets = sc.just.jc.sets.map(function (s) {
+      return Object.assign({}, s, { cells: (s.cells || []).map(function (rc) { return [mr(rc[0]), mc(rc[1])]; }) });
+    });
     if (m === 'GMP') d.gmp = Object.assign({}, sc.gmp || {}, { M: Math.min(R.wb, 4), m: Math.min(R.wb, 4) * 8, P: null, cmNom: null });
     var P = prep(d), F = 1;
     P.band = 1;
@@ -302,7 +347,7 @@
       P.impTarget = 4; P.fifoCap = 12;
     }
     P.ppmScale = F;
-    P.toy = { F: F, real: R, realRows: R.dRows, realCols: R.cols, realCap: R.cap, rows: rows, cols: cols };
+    P.toy = { F: F, real: R, realRows: R.dRows, realCols: R.cols, realCap: R.cap, rows: rows, cols: cols, runs: runs };
     P.rowMod = R.rows;                                          // số hàng của khung thật: nhãn hàng OH lặp theo chu kỳ này khi khung đồ chơi cao hơn
     P.errors = P.errors.filter(function (e) { return !/ngoài vùng GMP/.test(e); });
     return P;
@@ -402,7 +447,7 @@
     var opp = J.opp.map(function (q) {
       var isData = !!(pick.data && pick.data[q.key]);
       if (q.cell >= 0) cells[q.cell] = isData ? T.JDATA : T.JSTUFF;
-      return { key: q.key, row: q.row, col: q.col, inGrid: q.cell >= 0, data: isData };
+      return { key: q.key, abbr: q.abbr, label: q.label, row: q.row, col: q.col, inGrid: q.cell >= 0, data: isData };
     });
     for (var i = 0; i < P.order.length; i++) { var c = P.order[i]; if (cells[c] === T.EMPTY) cells[c] = T.DATA; }
     return { cells: cells, units: sent, nominal: P.n0, delta: delta, jc: P.noJust ? '' : pick.jc, entry: pick, opp: P.noJust ? null : opp, noJc: !!P.noJust, buffer: S.acc, rate: r, outOfRange: best > 0, hist: delta,
@@ -637,20 +682,34 @@
     return ((P.sc.gmp && P.sc.gmp.iiDi) || []).filter(function (x) { return String(x.change) === key; })[0] || null;
   }
 
+  /** Tên một bước mô phỏng: frame.simUnit ("Đa khung", "Khung con") hoặc Đa khung/Khung; lower = chữ thường. */
+  function unitWord(P, lower) {
+    var w = (P.sc && P.sc.frame && P.sc.frame.simUnit) || (P.mf > 1 ? 'Đa khung' : 'Khung');
+    return lower ? w.toLowerCase() : w;
+  }
+  /** Tên ô cơ hội chèn: abbr của dữ liệu (S1/S2) hoặc NJO/PJO. */
+  function oppAbbr(q) { return q.abbr || q.key.toUpperCase(); }
+  /** "C1 = 111 · C2 = 000" khi có just.jc.sets (res.jc = các nhóm cách nhau 1 dấu cách), ngược lại "Cj = 111" / "JC = 01". */
+  function jcText(P, jc) {
+    var s = P.just && P.just.sets, g = String(jc == null ? '' : jc);
+    if (s) { var parts = g.split(' '); return s.map(function (x, i) { return x.name + ' = ' + (parts[i] || '–'); }).join(' · '); }
+    return (P.method === 'PDH-BIT' ? 'Cj' : 'JC') + ' = ' + g;
+  }
+
   /** Một dòng nhật ký tiếng Việt cho khung vừa chạy. */
   function describe(P, res) {
-    var m = P.method, u = unitName(P), f = (P.mf > 1 ? 'Đa khung ' : 'Khung ') + res.k + ': ';
+    var m = P.method, u = unitName(P), f = unitWord(P) + ' ' + res.k + ': ';
     if (res.noJc) {
       var bk = res.blk && res.blk.count ? '; ' + fmtN(res.blk.count, 0) + ' khối 66B bắt đầu trong khung, khối đầu (#' + res.blk.k0 + ') ở byte ' + ((res.blk.first >> 3) + 1) + ' bit ' + ((res.blk.first & 7) + 1) : '';
       return f + 'đồng hồ server lấy từ client → đến đúng ' + fmtN(res.units, 0) + ' ' + u + ', không có JC/NJO/PJO (§17.13) nên không có gì để bù — toàn bộ vùng tải là dữ liệu' + bk + '.';
     }
     if (isJust(m)) {
-      var jn = m === 'PDH-BIT' ? 'Cj' : 'JC';
-      var opp = res.opp.map(function (q) { return q.key.toUpperCase() + (q.data ? ' mang dữ liệu' : ' là chèn'); }).join(', ');
-      if (P.locked) return f + 'đồng hồ server lấy từ client → đến đúng ' + fmtN(res.units, 0) + ' ' + u + ', bộ đệm đứng yên → ' + jn + ' = ' + res.jc + ' (' + opp + ').';
-      if (res.delta > 0) return f + 'bộ đệm ' + fmtN(res.level, 1) + '/' + fmtN(res.hi, 0) + ' ' + u + ' vượt ngưỡng trên → ' + jn + ' = ' + res.jc + ', ' + opp + ' (+' + res.delta + ' ' + u + ').';
-      if (res.delta < 0) return f + 'bộ đệm ' + fmtN(res.level, 1) + ' ' + u + ' dưới ngưỡng dưới ' + fmtN(res.lo, 0) + ' → ' + jn + ' = ' + res.jc + ', ' + opp + ' (−' + (-res.delta) + ' ' + u + ').';
-      return f + 'bộ đệm ' + fmtN(res.level, 1) + ' ' + u + ' trong ngưỡng [' + fmtN(res.lo, 0) + ', ' + fmtN(res.hi, 0) + ') → ' + jn + ' = ' + res.jc + ', ' + opp + '.';
+      var jn = jcText(P, res.jc);
+      var opp = res.opp.map(function (q) { return oppAbbr(q) + (q.data ? ' mang dữ liệu' : ' là chèn'); }).join(', ');
+      if (P.locked) return f + 'đồng hồ server lấy từ client → đến đúng ' + fmtN(res.units, 0) + ' ' + u + ', bộ đệm đứng yên → ' + jn + ' (' + opp + ').';
+      if (res.delta > 0) return f + 'bộ đệm ' + fmtN(res.level, 1) + '/' + fmtN(res.hi, 0) + ' ' + u + ' vượt ngưỡng trên → ' + jn + ', ' + opp + ' (+' + res.delta + ' ' + u + ').';
+      if (res.delta < 0) return f + 'bộ đệm ' + fmtN(res.level, 1) + ' ' + u + ' dưới ngưỡng dưới ' + fmtN(res.lo, 0) + ' → ' + jn + ', ' + opp + ' (−' + (-res.delta) + ' ' + u + ').';
+      return f + 'bộ đệm ' + fmtN(res.level, 1) + ' ' + u + ' trong ngưỡng [' + fmtN(res.lo, 0) + ', ' + fmtN(res.hi, 0) + ') → ' + jn + ', ' + opp + '.';
     }
     if (m === 'GMP') {
       var st = gmpStuffPositions(res.cm, P.Pw, 4), nSt = P.Pw - res.cm, w = P.wb > 1 ? 'từ' : 'byte', nx = res.nextChange, ii = iiDiOf(P, nx);
@@ -790,7 +849,7 @@
     'GMP': 'Generic Mapping Procedure: mỗi khung báo Cm = số từ dữ liệu; byte dữ liệu và byte chèn rải đều theo công thức sigma-delta.',
     'GFP-F': 'Frame-mapped GFP: mỗi khung MAC thành một khung GFP (header + payload); không có khung thì phát GFP Idle 4 byte.',
     'IMP': 'Idle Mapping Procedure: luồng khối 64B/66B (FlexE client) được khớp tốc độ bằng chèn/xoá Idle giữa các gói. G.709 §17.11 dùng cách này để đặt vào OPUflex(IMP); FlexE shim dùng cùng cơ chế để đặt vào khe lịch — làn ví dụ là trường hợp này.',
-    'PDH-BIT': 'Chèn bit PDH: mỗi khung có một bit cơ hội chèn, báo bằng các bit điều khiển chèn (đa số).'
+    'PDH-BIT': 'Chèn bit PDH: mỗi khung có bit cơ hội chèn, báo bằng các bit điều khiển chèn (biểu quyết đa số).'
   };
   /** "Nhìn vào đâu" — một câu theo phương pháp (chế độ Minh hoạ). */
   var METHOD_LOOK = {
@@ -1028,6 +1087,7 @@
     if (fresh && toy) {
       if (m === 'AMP') p.ppmC = Math.min(pc, 20);
       if (m === 'BMP') p.ppmS = Math.min(ps, 15);
+      if (sc.just && sc.just.jc && sc.just.jc.sets) p.ppmC = pc;   // C-12/C-3: danh định vừa khít 1024/1432 bit → ở 0 ppm không bao giờ bù; mở ở biên cho thấy S1/S2 đổi
       p.size = 64; p.load = 60;
     }
     p.ppmC = Math.max(-pc, Math.min(pc, +p.ppmC || 0));
@@ -1128,10 +1188,11 @@
       }).join('') + '</select></div>';
   }
   function runLabel(on) { return on ? ico('pause') + 'Dừng' : ico('play') + 'Chạy'; }
-  function runButtons(extra, back) {
+  function runButtons(extra, back, w) {
+    w = w || 'khung';
     return '<div class="toolbar sim-runbar"><button type="button" class="btn sim-run" data-sact="run" aria-pressed="false" title="Chạy / dừng hoạt ảnh">' + runLabel(false) + '</button>' +
-      (back ? '<button type="button" class="btn" data-sact="back" title="Lùi về khung trước để xem lại (nhớ tối đa ' + HIST_MAX + ' khung gần nhất)">' + ico('step-back') + 'Lùi khung</button>' : '') +
-      '<button type="button" class="btn" data-sact="step" title="' + (back ? 'Tới khung kế tiếp (khung đã xem thì phát lại, hết thì tính khung mới)' : 'Chạy đúng một khung rồi dừng') + '">' + ico('step-forward') + 'Từng khung</button>' +
+      (back ? '<button type="button" class="btn" data-sact="back" title="Lùi về ' + w + ' trước để xem lại (nhớ tối đa ' + HIST_MAX + ' ' + w + ' gần nhất)">' + ico('step-back') + 'Lùi ' + w + '</button>' : '') +
+      '<button type="button" class="btn" data-sact="step" title="' + (back ? 'Tới ' + w + ' kế tiếp (' + w + ' đã xem thì phát lại, hết thì tính ' + w + ' mới)' : 'Chạy đúng một ' + w + ' rồi dừng') + '">' + ico('step-forward') + 'Từng ' + w + '</button>' +
       '<button type="button" class="btn" data-sact="reset" title="Về khung 0, bộ đệm danh định">' + ico('rotate-ccw') + 'Đặt lại</button>' + (extra || '') + '</div>';
   }
   function durSelect() {
@@ -1156,7 +1217,8 @@
     if (!P || !P.toy) return '';
     var R = P.toy.real, u = unitName(P), m = P.method;
     var s = 'Khung đồ chơi ' + P.rows + ' × ' + P.cols + ' ' + u + ' thay cho ' + (R.mf > 1 ? R.mf + ' khung × ' : '') + R.rows + ' × ' + fmtN(R.cols, 0) + (R.colStep > 1 ? ' (1 TS)' : '') + '.';
-    if (m === 'GFP-F') return s + ' Khung Ethernet giữ ĐÚNG cỡ thật (64…1518 byte) nên một khung dài vắt qua nhiều khung đồ chơi.';
+    var fr0 = R.sc.frame || {}, ohHint = fr0.ohColsToy === false ? (P.rows < R.rows ? ' Cột OH (' + (fr0.ohColLabels || []).length + ' cột POH) chỉ vẽ khi chọn cỡ ' + R.rows + ' hàng (vd ' + R.rows + ' × 32).' : ' Bên trái là ' + (fr0.ohColLabels || []).length + ' cột POH (' + (fr0.ohColLabels || []).join(' ') + '), mỗi VC-4 một cột J1…N1.') : '';
+    if (m === 'GFP-F') return s + ' Khung Ethernet giữ ĐÚNG cỡ thật (64…1518 byte) nên một khung dài vắt qua nhiều khung đồ chơi.' + ohHint;
     if (P.locked && isJust(m)) return s + ' BMP không bù nên ppm không làm gì cả.';
     if (P.toyFcap) return s + ' Lệch ppm phóng đại ×' + fmtN(P.ppmScale, 0) + ' — KHÔNG đúng tỉ lệ thực; giới hạn ở mức này vì khung nhỏ chỉ còn ' + fmtN(P.Pw - P.cmNom, 2) + ' từ trống (Cm không được vượt P).';
     return s + ' Lệch ppm phóng đại ×' + fmtN(P.ppmScale, 0) + ' — KHÔNG đúng tỉ lệ thực, nhưng giữ đúng số ' + (m === 'IMP' ? 'khối Idle chèn/xoá' : m === 'GMP' ? 'từ Cm thay đổi' : 'lần bù') + ' mỗi khung như khung thật.';
@@ -1168,7 +1230,8 @@
       'Chế độ Thực tế: lưới là toàn bộ vùng tải chuẩn (thu nhỏ, mỗi ô vẽ gộp nhiều byte) — bù chỉ đổi 1 ô trong hàng chục nghìn, nên dùng kính lúp, bộ đếm và nhật ký. ';
     var P0 = sv.P;
     if (!toy && P0 && P0.block66) g += 'Kính lúp có thêm thước khối 66B: mỗi khối là một đoạn dài 66 bit, 2 bit đầu (đậm) là sync header. ';
-    return '<p><b>Nhìn vào đâu.</b> ' + esc(g) + esc(toy ? (P0 && P0.noJust && P0.block66 ? LOOK_66 : METHOD_LOOK[m] || '') : '') + '</p>' + MODES_HELP;
+    var tip = P0 && P0.sc && P0.sc.sim && P0.sc.sim.tip;   // câu riêng kịch bản (vd E1 → C-12 một nhánh) thay câu chung "4 nhánh E1"
+    return '<p><b>Nhìn vào đâu.</b> ' + esc(g) + esc(toy ? (P0 && P0.noJust && P0.block66 ? LOOK_66 : tip || METHOD_LOOK[m] || '') : '') + '</p>' + MODES_HELP;
   }
   var MODES_HELP = '<p><b>Minh hoạ</b>: khung nhỏ cùng luật, ppm phóng đại để thấy bù mỗi vài khung. <b>Thực tế</b>: lưới đúng kích thước chuẩn (thu nhỏ khi vẽ), kính lúp xem từng byte.</p>';
 
@@ -1188,12 +1251,12 @@
     var pc = (sc.ppm && +sc.ppm.client) || 0, ps = (sc.ppm && +sc.ppm.server) || 0;
     return '<section class="card sim-card sim-ctlcard" id="sim-ctl" data-zoomctl aria-labelledby="sim-ctl-t"><div class="section-title"><h2 id="sim-ctl-t">Điều khiển</h2><span class="muted" data-sim="frameno"></span>' + zoomBtn() + '</div>' +
       '<div class="toolbar sim-modebar"><span class="toolbar-label">Chế độ</span>' + modeSeg() + '</div>' + scaleHtml(P) +
-      runButtons('', true) +
+      runButtons('', true, sc.frame && sc.frame.simUnit ? unitWord(P, true) : '') +
       '<div class="sim-controls">' +
         (toy ? durSelect() : '<label class="sim-field"><span>Tốc độ</span><select data-sin="fps">' + [[1, '1 khung/s'], [3, '3 khung/s'], [8, '8 khung/s'], [20, '20 khung/s']].map(function (o) {
           return '<option value="' + o[0] + '"' + (sv.st.fps === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select></label>') +
         (m !== 'BMP' && pc ? slider('ppmC', 'Lệch clock client (ppm)', -pc, pc, 1, p.ppmC) : '') +
-        (ps ? slider('ppmS', m === 'BMP' ? 'Lệch clock (client = server, ppm)' : 'Lệch clock server (ppm)', -ps, ps, 1, p.ppmS) : '') +
+        (ps ? slider('ppmS', m === 'BMP' ? 'Lệch clock (client = server, ppm)' : 'Lệch clock server (ppm)', -ps, ps, ps % 1 ? 0.1 : 1, p.ppmS) : '') +
         (m === 'GFP-F' || m === 'IMP' ? slider('load', m === 'GFP-F' ? 'Tải Ethernet (%; > 100 = quá tải)' : 'Tải Ethernet (%)', 0, m === 'GFP-F' ? 150 : 100, 1, p.load) +
           '<label class="sim-field"><span>Cỡ khung Ethernet</span><select data-sin="size">' + sizeOptions(p.size, toy) + '</select></label>' : '') +
         (toy ? toyDimHtml(P) : '') +
@@ -1258,7 +1321,7 @@
     html += '</div>';
     html += loadCardHtml(m);
     html += diffHtml(sc);
-    html += ohColsBox(m, !!(P.noJust && P.block66));
+    if (m !== 'PDH-BIT' && !/^vc-/.test(sc.server || '')) html += ohColsBox(m, !!(P.noJust && P.block66));   // cột 15–16 OPU OH không liên quan PDH/SDH
     html += '<section class="card sim-card" id="sim-steps" aria-labelledby="sim-steps-t"><div class="section-title"><h2 id="sim-steps-t">Từng bước (theo chuẩn)</h2></div>' +
         (sc.steps && sc.steps.length ? '<ol class="sim-steps">' + sc.steps.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>' : '<p class="muted">' + esc(hintOf(P)) + '</p>') +
         (sc.note ? '<p class="note calc-note">' + esc(sc.note) + '</p>' : '') +
@@ -1360,11 +1423,11 @@
     h += '<div class="detail-card"><span class="eyebrow">Mô phỏng ánh xạ</span><h2>' + esc(m === 'PDH-BIT' ? 'Chèn bit PDH' : m) + '</h2><p>' + esc(hintOf(P)) + '</p>' + relatedHtml(sc);
     if (P.noJust) h += '<p class="opu-note"><b>Không có JC.</b> G.709 §17.13: bộ ánh xạ "không sinh tín hiệu điều khiển chèn" — nên mô phỏng không có hộp JC/NJO/PJO và không có bảng JC.</p>';
     if (P.just && P.just.table.length) {
-      h += '<h3>Bảng JC</h3><div class="tbl-wrap"><table class="values"><thead><tr><th>JC</th><th>NJO</th><th>PJO</th><th>Ý nghĩa</th></tr></thead><tbody>' +
+      h += '<h3>Bảng JC</h3><div class="tbl-wrap"><table class="values"><thead><tr><th>' + esc(P.just.sets ? P.just.sets.map(function (x) { return x.name; }).join(' ') : 'JC') + '</th><th>' + esc(oppAbbr(P.just.opp[0] || { key: 'njo' })) + '</th><th>' + esc(oppAbbr(P.just.opp[1] || { key: 'pjo' })) + '</th><th>Ý nghĩa</th></tr></thead><tbody>' +
         P.just.table.map(function (e) { return '<tr' + (e.never ? ' class="is-off"' : '') + '><td><code>' + esc(e.jc) + '</code></td><td>' + esc(e.njo) + '</td><td>' + esc(e.pjo) + '</td><td>' + esc(e.meaning) + '</td></tr>'; }).join('') +
         '</tbody></table></div>';
       if (P.just.jc) h += '<p class="muted calc-small">JC ở ' + esc(jcPlace(P.just.jc)) + (P.just.jc.vote ? ' — biểu quyết ' + esc(P.just.jc.vote) : '') + '. ' + esc(P.just.jc.note || '') + '</p>';
-      P.just.opp.forEach(function (q) { if (q.note) h += '<p class="muted calc-small"><b>' + esc(q.key.toUpperCase()) + '</b> (hàng ' + q.row + ', cột ' + q.col + '): ' + esc(q.note) + '</p>'; });
+      P.just.opp.forEach(function (q) { if (q.note) h += '<p class="muted calc-small"><b>' + esc(oppAbbr(q)) + '</b> (hàng ' + q.row + ', cột ' + q.col + '): ' + esc(q.note) + '</p>'; });
     }
     if (m === 'GMP') {
       var g = sc.gmp || {}, rg = gmpRange(P);
@@ -1418,6 +1481,7 @@
     return h;
   }
   function jcPlace(jc) {
+    if (Array.isArray(jc.sets)) return jc.sets.map(function (s) { return s.name + ': ' + (s.cells || []).map(function (rc) { return 'hàng ' + rc[0] + ' bit ' + rc[1]; }).join(', '); }).join('; ');
     var rows = [].concat(jc.rows || []).join(', '), bits = [].concat(jc.bits || []).join(', ');
     return 'hàng ' + rows + (jc.col ? ', cột ' + jc.col : '') + (bits ? ', bit ' + bits : '');
   }
@@ -1486,7 +1550,7 @@
     var P = L.P, sc = P.sc, m = P.method, ohc = L.ohCols, nx = ohc.length + P.cols, items = [], byPos = new Array(nx * P.dRows);
     var uid = res.s0 || 0, wantId = isJust(m) || m === 'GMP', jcStr = String(res.jc || ''), lastF = -2;
     var njoOpp = res.opp ? res.opp.filter(function (q) { return q.key === 'njo'; })[0] : null;
-    var oppByCell = {}; if (P.just) P.just.opp.forEach(function (q) { if (q.cell >= 0) oppByCell[q.cell] = q.key.toUpperCase(); });
+    var oppByCell = {}; if (P.just) P.just.opp.forEach(function (q) { if (q.cell >= 0) oppByCell[q.cell] = oppAbbr(q); });
     var jcRows = P.just && P.just.jc ? listOf(P.just.jc.rows, P.rows) : [];
     function push(it) { items.push(it); byPos[it.y * nx + it.x] = it; }
     function ohItem(y, k) {
@@ -1518,6 +1582,7 @@
       else if (res.pks) it.fid = res.pks[idx];
       else if (wantId && (t === T.DATA || t === T.DATA2 || t === T.JDATA)) it.id = ++uid;
       if (oppByCell[idx] != null) it.lab = oppByCell[idx];
+      else if (t === T.FS && P.toy && P.toy.runs) it.lab = 'R';
       else if (t === T.FS) { it.lab = P.toy && fsInfo(sc).cols > 1 ? 'FS×' + fsInfo(sc).cols : 'FS'; it.labShort = 'FS'; }
       else if (t === T.GSTUFF) it.lab = 'S';
       else if (t === T.GIDLE) it.lab = 'I';
@@ -1526,6 +1591,7 @@
       else if (t === T.GFPH && it.fid !== lastF) it.lab = '#' + it.fid;
       else if (t === T.BDATA && it.fid !== lastF) it.lab = 'P' + it.fid;
       else if (t === T.OH) it.lab = inGridOhLabel(sc, r, c);
+      else if (t === T.JC && P.just.jcCell) { var jk = P.just.jcCell[idx]; it.lab = jk ? (jcStr.split(' ')[jk[0]] || '').charAt(jk[1]) : ''; it.val = jcStr; }
       else if (t === T.JC) { var bi = jcRows.indexOf(r); it.lab = jcStr.charAt(bi >= 0 ? bi : 0) || ''; it.val = jcStr; }
       else if (t === T.OTHER && P.tributaries) it.lab = String(((c - 1) % P.tributaries) + 1);
       if (m === 'GMP' && L.orderPos[idx] >= 0) it.j = Math.floor(L.orderPos[idx] / P.wb) + 1;
@@ -1717,15 +1783,16 @@
     var font = Math.max(7, Math.min(12, Math.floor(cs * 0.36)));
     // tiêu đề cột
     ctx.fillStyle = C.muted; ctx.font = '10px system-ui, sans-serif'; ctx.textAlign = 'center';
-    L.ohCols.forEach(function (c, k) { ctx.fillText(String(c), gx + k * cs + cs / 2, gy - 4); });
+    var ohLab = (P.sc.frame && P.sc.frame.ohColLabels) || [];
+    L.ohCols.forEach(function (c, k) { ctx.fillText(String(ohLab[k] || c), gx + k * cs + cs / 2, gy - 4); });
     if (ohN) ctx.fillText('OH', gx + ohN * cs / 2, gy - 17);
     ctx.textAlign = 'left'; ctx.font = '600 12px system-ui, sans-serif'; ctx.fillStyle = C.text;
-    var title = (P.mf > 1 ? 'Đa khung #' : 'Khung #') + L.cur.k + ' — lấp theo thứ tự truyền' + (P.colMajor ? ' (theo cột lịch)' : '');
+    var title = unitWord(P) + ' #' + L.cur.k + ' — lấp theo thứ tự truyền' + (P.colMajor ? ' (theo cột lịch)' : '');
     ctx.fillText(fitText(ctx, title, o.W - gx + 18), gx - 18, gy - 34);
     ctx.font = '10px system-ui, sans-serif'; ctx.fillStyle = C.muted;
     var fsI = P.toy ? fsInfo(P.sc) : null;
     var sub = 'vùng tải: ' + P.cols + ' cột thay cho ' + fmtN(P.toy ? P.toy.realCols : P.cols, 0) + (P.colMajor ? ' · hàng = khe lịch' : '') +
-      (fsI && fsI.cols > 1 ? ' · cột FS = ' + fsI.cols + ' cột thật (' + fsI.bytes + ' byte)' : '');
+      (fsI && fsI.cols > 1 && !P.toy.runs ? ' · cột FS = ' + fsI.cols + ' cột thật (' + fsI.bytes + ' byte)' : '');
     ctx.fillText(fitText(ctx, sub, o.W - gx - ohN * cs - 4), gx + ohN * cs + 3, ohN ? gy - 17 : gy - 4);
     // nhãn hàng
     ctx.textAlign = 'right';
@@ -1866,9 +1933,9 @@
         ' · <i>BMP: đồng hồ server suy từ client → không bù.</i>';
     }
     if (isJust(m)) {
-      var jn = m === 'PDH-BIT' ? 'Cj' : 'JC';
-      return jn + ' = <b>' + esc(r.jc) + '</b> · ' + r.opp.map(function (q) { return q.key.toUpperCase() + ' ' + (q.data ? '<span class="sim-k-jdata">dữ liệu</span>' : '<span class="sim-k-jstuff">chèn</span>'); }).join(' · ') +
-        ' · khung mang <b>' + fmtN(r.units, 0) + '</b> ' + u + ' (danh định ' + fmtN(r.nominal, 0) + (r.delta ? ', ' + (r.delta > 0 ? '+' : '−') + Math.abs(r.delta) : '') + ')' +
+      var jn = P.just.sets ? esc(jcText(P, r.jc)).replace(/= (\S+)/g, '= <b>$1</b>') : (m === 'PDH-BIT' ? 'Cj' : 'JC') + ' = <b>' + esc(r.jc) + '</b>';
+      return jn + ' · ' + r.opp.map(function (q) { return esc(oppAbbr(q)) + ' ' + (q.data ? '<span class="sim-k-jdata">dữ liệu</span>' : '<span class="sim-k-jstuff">chèn</span>'); }).join(' · ') +
+        ' · ' + unitWord(P, true) + ' mang <b>' + fmtN(r.units, 0) + '</b> ' + u + ' (danh định ' + fmtN(r.nominal, 0) + (r.delta ? ', ' + (r.delta > 0 ? '+' : '−') + Math.abs(r.delta) : '') + ')' +
         (P.locked ? ' · <i>BMP: đồng hồ server suy từ client → bộ đệm đứng yên, không bao giờ bù.</i>' : '');
     }
     if (m === 'GMP') return 'Khung này dùng Cm = <b>' + r.cm + '</b> (JC khung trước đã báo): ' + r.cm + ' ' + (P.wb > 1 ? 'từ' : 'byte') + ' dữ liệu, ' + (P.Pw - r.cm) + ' chèn trên P = ' + P.Pw + (P.wb > 1 ? ' (từ ' + P.wb + ' byte)' : '') + '. JC khung này báo Cm = <b>' + r.cmNext + '</b>' + (r.nextChange ? ' (' + (r.nextChange > 0 ? '+' : '−') + Math.abs(r.nextChange) + ')' : '') + ' cho khung sau.';
@@ -2157,7 +2224,7 @@
     var lbl = { AMP: 'Dòng thời gian 64 khung: cột lên = thêm 1 byte dữ liệu (chèn âm), cột xuống = bớt 1 byte (chèn dương), vạch giữa = bình thường.',
       BMP: 'Dòng thời gian: BMP không bù — luôn ở vạch giữa.', GMP: 'Dòng thời gian: Cm − Cm danh định (làm tròn) mỗi khung.',
       'GFP-F': 'Dòng thời gian: % vùng tải mang dữ liệu Ethernet mỗi khung (phần còn lại là header + Idle).',
-      IMP: 'Dòng thời gian: cột lên = chèn khối Idle, cột xuống = xoá khối Idle của client.', 'PDH-BIT': 'Dòng thời gian: cột xuống = bit cơ hội chèn là bit chèn (Cj = 111).' }[m];
+      IMP: 'Dòng thời gian: cột lên = chèn khối Idle, cột xuống = xoá khối Idle của client.', 'PDH-BIT': sv.P.just && sv.P.just.sets ? 'Dòng thời gian: cột lên = ' + oppAbbr(sv.P.just.opp[0]) + ' mang thêm dữ liệu (client nhanh), cột xuống = ' + oppAbbr(sv.P.just.opp[1]) + ' thành bit chèn (client chậm), vạch giữa = danh định.' : 'Dòng thời gian: cột xuống = bit cơ hội chèn là bit chèn (Cj = 111).' }[m];
     $('#view-sim [data-sim="tlabel"]').textContent = lbl || '';
   }
 
@@ -2176,10 +2243,10 @@
         stat('Chu kỳ ranh giới', esc(n(P.block66 ? P.block66.cycleFrames : 0, 0)) + ' khung', 'đang ở vị trí ' + (res.k - 1) % (P.block66 ? P.block66.cycleFrames : 1) + ' trong chu kỳ' + (P.toy ? ' (đồ chơi)' : '')) +
         stat('Bộ đệm', 'đứng yên', 'BMP: server bám client');
     } else if (isJust(m)) {
-      h += stat(u + (P.tributaries ? ' nhánh 1' : ' client') + ' / khung', esc(n(res.units, 0)), 'danh định ' + esc(n(P.n0, 0)) + (res.delta ? ' (' + (res.delta > 0 ? '+' : '') + res.delta + ')' : '')) +
-        stat((m === 'PDH-BIT' ? 'Cj' : 'JC') + ' khung này', '<code>' + esc(res.jc || '–') + '</code>', esc(res.entry && res.entry.meaning || '')) +
+      h += stat(u + (P.tributaries ? ' nhánh 1' : ' client') + ' / ' + unitWord(P, true), esc(n(res.units, 0)), 'danh định ' + esc(n(P.n0, 0)) + (res.delta ? ' (' + (res.delta > 0 ? '+' : '') + res.delta + ')' : '')) +
+        stat((P.just.sets ? P.just.sets.map(function (x) { return x.name; }).join(' / ') : m === 'PDH-BIT' ? 'Cj' : 'JC') + ' ' + unitWord(P, true) + ' này', '<code>' + (P.just.sets ? esc(jcText(P, res.jc)).split(' · ').join('<br>') : esc(res.jc || '–')) + '</code>', esc(res.entry && res.entry.meaning || '')) +
         stat('Chèn dương / âm', esc(S.plus) + ' / ' + esc(S.minus), 'tổng từ khi chạy') +
-        stat('Lệch tích luỹ', (dev > 0 ? '+' : '') + esc(n(dev, 0)) + ' ' + u, 'so với ' + esc(n(P.n0, 0)) + ' × ' + S.k + ' khung') +
+        stat('Lệch tích luỹ', (dev > 0 ? '+' : '') + esc(n(dev, 0)) + ' ' + u, 'so với ' + esc(n(P.n0, 0)) + ' × ' + S.k + ' ' + unitWord(P, true)) +
         stat('Bộ đệm', esc(n(res.lvl1, 2)) + ' ' + u, res.outOfRange ? '<span class="vcg-bad">' + ico('triangle-alert', { size: 14 }) + ' vượt khả năng bù!</span>' : P.locked ? 'đứng yên (BMP)' : 'ngưỡng ' + esc(n(res.lo, 0)) + ' … ' + esc(n(res.hi, 0)));
     } else if (m === 'GMP') {
       var rg = gmpRange(P);
@@ -2205,7 +2272,7 @@
     var st = $('#view-sim [data-sim="stats"]'); if (st) st.innerHTML = h;
     renderLoad(res);
     var fn = $('#view-sim [data-sim="frameno"]');
-    if (fn) fn.textContent = (P.mf > 1 ? 'đa khung #' : 'khung #') + S.k + (sv.view ? ' (xem lại · mới nhất #' + sv.S.k + ')' : '') + (P.periodUs ? ' · chu kỳ thật ' + n(P.periodUs, 3) + ' µs' : '');
+    if (fn) fn.textContent = unitWord(P, true) + ' #' + S.k + (sv.view ? ' (xem lại · mới nhất #' + sv.S.k + ')' : '') + (P.periodUs ? ' · chu kỳ thật ' + n(P.periodUs, 3) + ' µs' : '');
     var bk = $('#view-sim [data-sact="back"]'); if (bk) bk.disabled = !(sv.hpos > 0);
     var gc = $('#view-sim [data-sim="gridcap"]');
     if (gc) gc.textContent = n(m === 'IMP' ? P.blocksExact : P.cap, m === 'IMP' && !P.toy ? 2 : 0) + ' ' + u + ' tải mỗi khung' + (P.toy ? ' (đồ chơi)' : '');
@@ -2237,9 +2304,13 @@
     var P = sv.P, m = P.method, h = '';
     if (res.opp) {
       var bits = String(res.jc || ''), jn = P.just.jc ? listOf(P.just.jc.rows, P.rows).length : 0;
-      h += '<div class="sim-ohbox sim-t-jc" title="' + esc(P.just.jc ? jcPlace(P.just.jc) : 'Justification Control') + '"><span>' + (m === 'PDH-BIT' ? 'Cj' : 'JC') + '</span><b>' + esc(bits || '–') + '</b><small>' + (jn ? '×' + jn + ' (đa số)' : '') + '</small></div>';
+      if (P.just.sets) P.just.sets.forEach(function (s, i) {
+        var ctl = P.just.opp.filter(function (q) { return q.key === s.controls; })[0];
+        h += '<div class="sim-ohbox sim-t-jc" title="' + esc(s.name + (ctl ? ' điều khiển ' + oppAbbr(ctl) : '') + ' · ' + jcPlace(P.just.jc)) + '"><span>' + esc(s.name) + '</span><b>' + esc(bits.split(' ')[i] || '–') + '</b><small>×' + (s.cells || []).length + ' (' + esc(P.just.jc.vote || 'đa số') + ')</small></div>';
+      });
+      else h += '<div class="sim-ohbox sim-t-jc" title="' + esc(P.just.jc ? jcPlace(P.just.jc) : 'Justification Control') + '"><span>' + (m === 'PDH-BIT' ? 'Cj' : 'JC') + '</span><b>' + esc(bits || '–') + '</b><small>' + (jn ? '×' + jn + ' (đa số)' : '') + '</small></div>';
       res.opp.forEach(function (q) {
-        h += '<div class="sim-ohbox ' + (q.data ? 'sim-t-jdata' : 'sim-t-jstuff') + '" title="hàng ' + q.row + ', cột ' + q.col + (q.inGrid ? ' (trong vùng tải)' : ' (cột OH)') + '"><span>' + esc(q.key.toUpperCase()) + '</span><b>' + (q.data ? 'dữ liệu' : 'chèn') + '</b><small>h' + q.row + ' c' + q.col + '</small></div>';
+        h += '<div class="sim-ohbox ' + (q.data ? 'sim-t-jdata' : 'sim-t-jstuff') + '" title="hàng ' + q.row + ', cột ' + q.col + (q.inGrid ? ' (trong vùng tải)' : ' (cột OH)') + (q.label ? ' · ' + q.label : '') + '"><span>' + esc(oppAbbr(q)) + '</span><b>' + (q.data ? 'dữ liệu' : 'chèn') + '</b><small>h' + q.row + ' c' + q.col + '</small></div>';
       });
     } else if (res.noJc) {
       h += '<div class="sim-ohbox sim-t-oh" title="G.709 §17.13: không sinh JC, NJO, PJO"><span>JC</span><b>không có</b><small>§17.13</small></div>';
@@ -2433,13 +2504,15 @@
     var c = countTypes(cells), u = unitName(sv.P), m = sv.P.method;
     var extra = toy ? (isJust(m) && !sv.P.noJust || m === 'GMP' ? '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA]) + '"></span><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.DATA2]) + '"></span> hai sắc xanh đổi mỗi 4 ' + u + ' client (số nhỏ = thứ tự ' + u + ') — để thấy dòng chảy từ băng chuyền vào khung</li>' :
       m === 'GFP-F' || m === 'IMP' ? '<li class="sim-legnote">' + sv.colors.f.map(function (x) { return '<span class="swatch sim-sw" style="background:' + esc(x) + '"></span>'; }).join('') + ' mỗi ' + (m === 'IMP' ? 'gói (Pn)' : 'khung Ethernet (#n)') + ' một màu, viền đậm bao quanh</li>' : '') : '';
-    if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = byte chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? (function (f) { return ' — khung thật có ' + f.cols + ' cột × ' + f.rows + ' hàng = <b>' + f.bytes + ' byte</b> FS; khung đồ chơi gộp thành 1 cột ' + f.rows + ' ô, mỗi ô FS×' + f.cols + ' đại diện ' + f.cols + ' byte thật'; })(fsInfo(sv.sc)) :' <button type="button" class="btn btn--sm" data-sact="zoomfs" title="Đặt kính lúp lên cột fixed stuff đầu tiên">' + ico('locate-fixed', { size: 14 }) + 'Kính lúp tới FS</button>') + '</li>';
+    var runs = toy && sv.P.toy && sv.P.toy.runs;
+    if (c[T.FS] && runs) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>R</b> = ' + u + ' chèn cố định, không mang dữ liệu client — khung đồ chơi gộp mỗi dải cột liền nhau cùng kiểu ô (R, O, POH…) thành 1 cột; khung thật có <b>' + n(countTypes(sv.P.toy.real.base)[T.FS], 0) + '</b> ' + u + ' R</li>';
+    else if (c[T.FS]) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors[T.FS]) + '"></span> <b>FS</b> = ' + u + ' chèn cố định (cột ' + esc(fsCols(sv.sc)) + '), không mang dữ liệu client' + (toy ? (function (f) { return ' — khung thật có ' + f.cols + ' cột × ' + f.rows + ' hàng = <b>' + f.bytes + ' byte</b> FS; khung đồ chơi gộp thành 1 cột ' + f.rows + ' ô, mỗi ô FS×' + f.cols + ' đại diện ' + f.cols + ' byte thật'; })(fsInfo(sv.sc)) :' <button type="button" class="btn btn--sm" data-sact="zoomfs" title="Đặt kính lúp lên cột fixed stuff đầu tiên">' + ico('locate-fixed', { size: 14 }) + 'Kính lúp tới FS</button>') + '</li>';
     if (sv.P.block66) extra += '<li class="sim-legnote"><span class="swatch sim-sw" style="background:' + esc(sv.colors.text) + '"></span> vạch + dải trên cùng = đầu khối 66B (2 bit sync header)</li>';
     $('#view-sim [data-sim="legend"]').innerHTML = TYPE_INFO.map(function (t, i) {
       if (!c[i] && !legendAlways(i)) return '';
       if (toy && (i === T.DATA2 || (i === T.DATA && (m === 'GFP-F'))) ) return '';
       // khung đồ chơi gộp cột FS → đếm ô không phải số byte FS thật; ghi cả hai để khỏi hiểu nhầm "chỉ có 4 FS"
-      var cnt = toy && i === T.FS ? n(c[i], 0) + '</b> ô (khung thật: <b>' + fsInfo(sv.sc).bytes + '</b> byte)' : n(c[i], 0) + '</b> ' + u;
+      var cnt = runs && (i === T.FS || i === T.OH) ? n(c[i], 0) + '</b> ô' : toy && i === T.FS ? n(c[i], 0) + '</b> ô (khung thật: <b>' + fsInfo(sv.sc).bytes + '</b> byte)' : n(c[i], 0) + '</b> ' + u;
       return '<li><span class="swatch sim-sw" style="background:' + esc(sv.colors[i]) + '"></span> ' + esc(t.name) + ': <b>' + cnt + '</li>';
     }).join('') + extra;
   }

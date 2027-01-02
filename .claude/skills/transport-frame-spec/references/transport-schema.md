@@ -198,7 +198,7 @@ Chạy: `node .claude/skills/transport-frame-spec/scripts/validate-transport.mjs
 ## 5. Mô phỏng ánh xạ (GD10) — `data/transport-mapping.js` → `window.TMAPS = []`
 
 Mỗi phần tử là một kịch bản cho trang `#sim`. File KHÔNG đọc TMUX/TFRAMES lúc nạp (validator nạp theo tên file);
-mọi tốc độ ghi bằng biểu thức từ chuẩn. Validator transport không kiểm TMAPS — dùng
+mọi tốc độ ghi bằng biểu thức từ chuẩn. Validator transport chỉ kiểm TMAPS có `jc.sets` (xem dưới) — phần còn lại dùng
 `_workspace/I1_transport-expert_tmaps-check.cjs`.
 
 ```js
@@ -245,7 +245,7 @@ mọi tốc độ ghi bằng biểu thức từ chuẩn. Validator transport kh�
     rc?: { Z, rc0, rc1, everyBlocks: Z × 20479, perFrame: perFrame / 20480, periodUs: Z × 20480 × 66 / clientKbps, rc0Hex, rc1Hex, note },
     chain?: [ { label, kbps, ratio?: [num, den] } ]   // từ lineKbps client (PMA) tới tốc độ server: kbps = trước × num/den
   },
-  budget: [ { kind: "data"|"pjo"|"fs"|"gmp"|"gfp"|"block"|"oh"|"jc", cells, note } ],   // Σ cells = rows × cols
+  budget: [ { kind: "data"|"njo"|"pjo"|"fs"|"gmp"|"gfp"|"block"|"oh"|"jc", cells, note } ],   // Σ cells = rows × cols
   sim: {
     entity: "byte" | "bit" | "từ 80 byte" | "khối 66B", entityBits,
     perFrame: { nom, min, max },                      // số đơn vị client ĐẾN trong một khung (đa khung) ở danh định / biên ppm
@@ -260,6 +260,21 @@ Bất biến (script tự kiểm): client/server/frames tồn tại; `clientKbps
 `perFrame.min ≤ nom ≤ max`; `perFrame.nom = clientKbps × periodUs / 1000 / entityBits` (trừ BMP, GFP, PDH); biên ppm nằm trong
 `carry.min…max` (IMP: lệch < 2 khối); GMP: `CmMin ≤ cmNom ≤ CmMax`, `CmMin = floor(cmMin)`, `CmMax = ceil(cmMax)`, `m = 8M`,
 ô GMP × đa khung = P × M, sigma-delta (j × Cm) mod P < Cm cho đúng Cm vị trí dữ liệu.
+
+**PDH-bit một nhánh qua SDH (Z18: `pdh-e1-c12`, `pdh-e3-c3`, G.707 §10.1.4.1 / §10.1.2.2)** – field mới, tùy chọn (kịch bản cũ không có thì bộ máy chạy như cũ):
+- `frame.simUnit`: "Đa khung" | "Khung con" – tên một bước mô phỏng (mặc định "Khung"). E1: bước = đa khung VC-12 500 µs (hàng = khung 125 µs,
+  KHÔNG đặt `multiframe`); E3: bước = một khung con C-3 (125/3 µs).
+- `frame.toyMode: "runs"` – khung đồ chơi nén các dải cột cùng véc-tơ loại ô theo hàng.
+- `just.njo` / `just.pjo` thêm `abbr` ("S1"/"S2") và `label` ("cơ hội chèn S1"): njo = S1 (mang thêm dữ liệu khi client nhanh), pjo = S2 (thành chèn khi client chậm).
+- `just.jc.sets: [{ name: "C1", controls: "njo", cells: [[hàng, cột], …] }, { name: "C2", controls: "pjo", cells }]`, `jc.vote` ("2/3" | "đa số 5");
+  có `sets` thì bỏ `jc.rows/col`.
+- `just.table[].jc`: các nhóm cách 1 dấu cách theo thứ tự `sets`, mỗi nhóm toàn 0 hoặc toàn 1, dài = `sets[i].cells.length` ("111 000", "11111 00000");
+  njo/pjo ghi "dữ liệu" (nhóm 0) / "chèn" (nhóm 1); một dòng có "danh định". Không dùng cụm khớp regex `never` nếu dòng vẫn hợp lệ.
+- Quy ước danh định "S1 chèn, S2 dữ liệu" là của MÔ PHỎNG (Ghi chú §10.1.2.2 cho E3 đồng bộ), không phải luật chuẩn cho bộ ghép bất đồng bộ.
+- `sim.tip`: một câu gợi ý riêng kịch bản; không đặt `perTributary`. Budget thêm kind `njo`.
+- Validator (`validate-transport.mjs`, chỉ kịch bản có `jc.sets`): tô lưới từ oh/fixedStuff/sets/njo/pjo – không ô trùng, không ra ngoài lưới; ô còn lại = data;
+  `carry = {fixed: data, min: data, max: data + số S}`; budget oh/fs/jc/data/njo/pjo khớp ô đếm; nhóm jc.table đúng độ dài và njo/pjo khớp 0/1.
+  Budget/carry ghi bằng số của chuẩn (1023 / 1431 D, 49 / 573 R), không tính từ chuỗi, để validator đối chiếu thật.
 
 **BMP không JC (GD13, G.709 §17.13 – "does not generate any justification control signals")**: `method: "BMP"` được bỏ hẳn `just`
 khi đồng thời: `ppm.locked` và `sim.locked` true; có `block66` (dòng khối 66B, chọn tên này thay cho cờ `oh66`/`entity: "66B"` vì cần

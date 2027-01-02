@@ -112,7 +112,7 @@
       ['' + n(r.wire, 0) + ' byte dây sao thành ' + n(r.slots, 2) + ' ô?', 'Dây ' + (r.ratio < 1 ? 'chậm' : 'nhanh') + ' hơn vùng tải (tỉ lệ ' + n(r.ratio, 4) + '), nên ' + n(r.wire, 0) + ' byte dây kéo dài bằng ' + n(r.slots, 2) + ' ô (bước 5).'],
       ['Số ' + n(r.Wt, 3) + ' (byte dây / khung đồ chơi) ở đâu ra?', 'Byte dây mỗi khung thật thu nhỏ theo tỉ lệ ô đồ chơi / ô thật (bước 6).'],
       ['Khung GFP có bị cắt ở ranh giới khung server không?', 'Không. Luồng byte GFP chạy liên tục; phần còn lại sang khung sau.'],
-      [vc ? 'Sao VC-4-7v không có cột OH/RES?' : 'Cột OH/RES của OPU2 ở đâu?', vc ? 'Lưới mô phỏng là C-4-7v, vốn không có POH. POH có 7 cột, mỗi VC-4 một cột riêng (cột 1 của VC-4 đó), không có cột chung ở trước (hình ở bước 2).' : 'OH OPU ở cột 15–16 (PSI, RES), ngoài 3 808 cột tải 17–3824 nên không tính vào 15 232 byte.'],
+      [vc ? 'Sao VC-4-7v không có cột OH/RES?' : 'Cột OH/RES của OPU2 ở đâu?', vc ? 'POH có 7 cột, mỗi VC-4 một cột riêng (cột 1 của VC-4 đó), không có cột chung (hình ở bước 2). Mô phỏng vẽ 7 cột này ở cỡ đồ chơi 9 × 32 (đủ 9 hàng J1…N1); cỡ 4 hàng chỉ vẽ vùng tải C-4-7v.' : 'OH OPU ở cột 15–16 (PSI, RES), ngoài 3 808 cột tải 17–3824 nên không tính vào 15 232 byte.'],
       ['Khung thật ' + r.rows + ' hàng, đồ chơi ' + r.tRows + ' hàng?', 'Đồ chơi chỉ thu nhỏ (chọn được cỡ). Tỉ lệ byte dây / ô giữ nguyên, nên vị trí đếm theo ô từ đầu giống khung thật; chỉ cách chia khung khác.']
     ];
     return '<section class="card calc-card" id="gc-q" aria-labelledby="gc-q-t"><div class="section-title"><h2 id="gc-q-t">Thắc mắc thường gặp</h2></div>' +
