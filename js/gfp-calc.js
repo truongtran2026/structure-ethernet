@@ -166,7 +166,36 @@
       '<li><b>Không có cột POH nào “ở trước” khối 1 820 cột.</b> 7 VC-4 đi trong 7 AU-4 riêng (có thể khác đường, trễ khác nhau); đầu thu bù trễ theo MFI, xếp theo SQ rồi mới ghép lại thành C-4-7v.</li>' +
       '<li><b>Rải byte:</b> byte 1 → VC-4 #1, byte 2 → #2 … byte 7 → #7, byte 8 quay lại #1 cột kế tiếp. Cột c của C-4-7v ở VC-4 #((c − 1) mod 7) + 1, cột ⌈c / 7⌉ + 1.</li>' +
       '<li><b>Khác VC-4-Xc (ghép liền kề):</b> chỉ 1 bộ POH chung ở cột 1, cột 2…X là chèn cố định (G.707 Hình 11-1).</li>' +
-      '</ul><span class="calc-note">Nguồn: ITU-T G.707 (01/2007) §11.2, Hình 11-3; Phụ lục XIV (Hình XIV.1).</span></figcaption></figure>';
+      '</ul>' + vcgFillHtml(fill, stroke) + '<span class="calc-note">Nguồn: ITU-T G.707 (01/2007) §11.2, Hình 11-3; Phụ lục XIV (Hình XIV.1); G.7041 (khung GFP, scramble).</span></figcaption></figure>';
+  }
+
+  /** Chiều phát: khung Ethernet → khung GFP → luồng byte → rải vòng qua 7 VC-4 (Phụ lục XIV: VC trước, rồi cột, rồi hàng). */
+  function vcgFillHtml(fill, stroke) {
+    var F = ['PLI', 'PLI', 'cHEC', 'cHEC', 'Type', 'Type', 'tHEC', 'tHEC'], i, k;
+    for (i = 0; i < 6; i++) F.push('DA');
+    for (i = 0; i < 6; i++) F.push('SA');
+    F.push('EtherType');
+    var th = '<th scope="col">cột VC-4</th>';
+    for (k = 1; k <= 7; k++) th += '<th scope="col" style="background:' + fill(k) + ';border-bottom:2px solid ' + stroke(k) + '">VC-4 #' + k + '</th>';
+    var rows = '';
+    for (var rd = 0; rd < 3; rd++) {
+      rows += '<tr><th scope="row">' + (rd + 2) + '</th>';
+      for (k = 1; k <= 7; k++) { var n = rd * 7 + k; rows += '<td><b>' + n + '</b> ' + F[n - 1] + '</td>'; }
+      rows += '</tr>';
+    }
+    rows += '<tr><th scope="row">…</th><td colspan="7">mỗi vòng 7 byte sang cột kế tiếp của cả 7 VC-4</td></tr>' +
+      '<tr><th scope="row">261</th>' + [1814, 1815, 1816, 1817, 1818, 1819, 1820].map(function (n) { return '<td><b>' + n + '</b></td>'; }).join('') + '</tr>';
+    return '<h3 class="calc-h3 gc-fill-h">Khung Ethernet vào được chia và điền thế nào (chiều phát)</h3>' +
+      '<ol class="gc-fig-list gc-fill-steps">' +
+      '<li>Bỏ preamble/SFD (8 B) và IFG (12 B). Giữ khung MAC L byte, từ DA tới FCS.</li>' +
+      '<li>Thêm 8 B GFP ở đầu: core header (PLI 2 B = độ dài, cHEC 2 B) và payload header (Type 2 B, tHEC 2 B). Core header XOR 0xB6AB31E0; vùng tải scramble x⁴³+1.</li>' +
+      '<li>Nối thành một luồng byte liên tục (khung GFP, hết khung thì Idle 4 B). Luồng không căn theo khung SDH: khung GFP bắt đầu ở đâu cũng được.</li>' +
+      '<li>Rải từng byte, lần lượt qua 7 VC-4: byte 1 → #1, byte 2 → #2 … byte 7 → #7, byte 8 quay lại #1 ở cột kế tiếp. Đủ 7 × 260 = 1 820 byte là xong hàng 1, rồi sang hàng 2 … hàng 9 (thứ tự: VC, rồi cột, rồi hàng).</li>' +
+      '<li>Mỗi VC-4 thêm cột POH của riêng nó (C2 = 0x1B, H4 = MFI + SQ), vào AU-4 riêng (con trỏ H1H2), 7 AU-4 nằm trong STM-16 (STM-4 chỉ có 4 AU-4).</li>' +
+      '</ol>' +
+      '<p class="calc-note">Ví dụ hàng 1, giả sử khung GFP bắt đầu đúng byte 1 của hàng (số đậm = thứ tự byte GFP):</p>' +
+      '<div class="gc-fig-scroll"><table class="gc-fill"><thead><tr>' + th + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      '<p class="calc-note"><b>Chiều thu (ngược lại):</b> tách từng VC-4 theo con trỏ AU-4, bù trễ theo MFI, xếp theo SQ, đọc byte đúng thứ tự trên để ghép lại luồng GFP; tìm đầu khung bằng cHEC, bỏ scramble, rồi thêm lại preamble/SFD và IFG khi phát ra cổng Ethernet.</p>';
   }
 
   function stepsHtml(sc, r) {
